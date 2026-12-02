@@ -207,3 +207,13 @@ details:not([open]) > summary::after { content: "▸"; }
 @media (max-width: 560px) { .watchgrid { grid-template-columns: 1fr; } }
 .view, .view .card, .grid > * { min-width: 0; }
 .view .chips { flex-wrap: wrap; }
+/* OUT / ? markers: instant tooltip with the reason (hover on PC, tap on phone) */
+.miss[data-tip] { position: relative; cursor: help; outline: none; }
+.miss.q { color: var(--warn); border-color: var(--warn); }
+.miss[data-tip]:hover::after, .miss[data-tip]:focus::after {
+  content: attr(data-tip); position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%);
+  z-index: 50; width: max-content; max-width: min(280px, 80vw); white-space: pre-line; text-align: left;
+  padding: 6px 9px; border-radius: 8px; font-size: 12px; font-weight: 500; line-height: 1.35;
+  background: var(--text); color: var(--bg); box-shadow: 0 4px 14px rgba(0,0,0,.25); pointer-events: none; }
+.alert .after { white-space: nowrap; }
+.alert .missed.q { color: var(--warn); background: var(--warn-soft); }

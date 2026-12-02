@@ -236,12 +236,70 @@ async function noLineReasons(rows, p, lines) {
   return out;
 }
 
+/* after the signal window: team games he also missed (max 3 later final games) and his status for the
+   team's next game (from the current ESPN injury report). Levan 2026-12-02: show why, also for the next game */
+const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+async function afterWindow(rows, p) {
+  if (!rows.length) return {};
+  const pids = [...new Set(rows.map((a) => a.player_id))];
+  const [gs, inj] = await Promise.all([games(),
+    sb("injuries", { select: "player_id,status,short_comment,reported_at,fetched_at", player_id: `in.(${pids.join(",")})`, order: "reported_at.asc" }).catch(() => [])]);
+  const gById = Object.fromEntries(gs.map((g) => [g.id, g]));
+  const injBy = {};
+  for (const i of inj) (injBy[i.player_id] ||= []).push(i);
+  const plays = (g, team) => g.home_team_id === team || g.away_team_id === team;
+  const later = {}, gids = new Set();
+  for (const a of rows) {
+    const team = a.details?.team_id || p[a.player_id]?.team_id, last = gById[a.last_game_id];
+    if (!team || !last) continue;
+    later[a.id] = gs.filter((g) => g.is_final && g.game_date > last.game_date && plays(g, team)).slice(0, 3);
+    later[a.id].forEach((g) => gids.add(g.id));
+  }
+  const st = gids.size ? await sb("player_game_stats", { select: "player_id,game_id,did_not_play,dnp_reason,minutes",
+    player_id: `in.(${pids.join(",")})`, game_id: `in.(${[...gids].join(",")})` }).catch(() => null) : [];
+  const row = {};
+  for (const r of st || []) row[`${r.player_id}|${r.game_id}`] = r;
+  const injReason = (pid, day) => {
+    const b = (injBy[pid] || []).filter((i) => (i.reported_at || "").slice(0, 10) <= day);
+    const i = b[b.length - 1];
+    return i ? (i.short_comment ? `${i.status}: ${i.short_comment}` : i.status) : null;
+  };
+  const yday = etDate(new Date(Date.now() - 86400000).toISOString()), fresh = Date.now() - 36 * 3600000, out = {};
+  for (const a of rows) {
+    const team = a.details?.team_id || p[a.player_id]?.team_id, last = gById[a.last_game_id];
+    if (!team || !last) continue;
+    const res = { later: [], next: null };
+    if (st) for (const g of later[a.id] || []) {
+      const r = row[`${a.player_id}|${g.id}`];
+      if (r && !r.did_not_play && (+r.minutes || 0) > 0) continue;
+      res.later.push({ date: g.game_date, reason: r?.dnp_reason || injReason(a.player_id, g.game_date.slice(0, 10)) });
+    }
+    // last night's game stays 'next' until the 15:00 run marks it final
+    const ng = gs.find((g) => !g.is_final && g.et_date >= yday && g.game_date > last.game_date && plays(g, team));
+    const cur = (injBy[a.player_id] || []).slice(-1)[0];
+    if (ng && cur && new Date(cur.fetched_at) > fresh) {
+      const c = (cur.short_comment || "").toLowerCase();
+      const day = WEEKDAYS.find((d) => c.includes(d));
+      const ngDay = WEEKDAYS[new Date(ng.et_date + "T12:00:00").getDay()];
+      const saysOut = /ruled out|won't play|will not play|is out|out for|won't be available|will miss|sidelined/.test(c);
+      let kind = null;
+      if (/^out$/i.test(cur.status || "")) kind = "out";
+      else if (saysOut && (!day || day === ngDay)) kind = "out";
+      else if (/day-to-day|questionable|doubtful|probable/i.test(`${cur.status} ${c}`) && !(saysOut && day && day !== ngDay)) kind = "q";
+      if (kind) res.next = { date: ng.et_date, kind, reason: cur.short_comment ? `${cur.status}: ${cur.short_comment}` : cur.status };
+    }
+    if (res.later.length || res.next) out[a.id] = res;
+  }
+  return out;
+}
+
 async function decorateAlerts(rows) {
   const [p, t, w, lines, tr] = await Promise.all([players(), teams(), watchSet(), nextLines(), trackedMap()]);
   const ids = rows.map((a) => a.id);
-  const [comments, why] = await Promise.all([
+  const [comments, why, aft] = await Promise.all([
     ids.length ? sb("alert_comments", { select: "*", alert_id: `in.(${ids.join(",")})`, order: "created_at.asc" }) : [],
     noLineReasons(rows, p, lines).catch(() => ({})),
+    afterWindow(rows, p).catch(() => ({})),
   ]);
   const byAlert = {};
   for (const c of comments) (byAlert[c.alert_id] ||= []).push(c);
@@ -249,7 +307,7 @@ async function decorateAlerts(rows) {
     const pl = p[a.player_id] || {}, det = a.details || {};
     return { ...a, name: pl.full_name || det.player_name, team: t[det.team_id || pl.team_id]?.abbreviation,
       headshot: pl.headshot_url, priority: det.priority, watch: w.has(a.player_id), comments: byAlert[a.id] || [],
-      prop: lines[a.player_id]?.[a.stat] || null, noLine: why[a.player_id] || null,
+      prop: lines[a.player_id]?.[a.stat] || null, noLine: why[a.player_id] || null, after: aft[a.id] || null,
       tracked: !!tr[a.id]?.active, everTracked: !!tr[a.id] };
   });
 }

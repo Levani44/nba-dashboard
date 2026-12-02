@@ -278,12 +278,50 @@ async function linesView(params) {
 }
 
 /* ---------------- Alerts ---------------- */
-// why a player missed a game (box-score DNP reason or injury report)
-function missReason(m) {
-  const r = (m.reason || "").trim();
+// why a player missed a game (box-score DNP reason or injury report): short Georgian label
+const BODY_KA = { knee: "მუხლი", ankle: "კოჭი", calf: "წვივი", back: "ზურგი", foot: "ტერფი", hamstring: "ბარძაყის უკანა კუნთი",
+  thigh: "ბარძაყი", quad: "ბარძაყის კუნთი", quadriceps: "ბარძაყის კუნთი", hip: "მენჯი", groin: "საზარდული", shoulder: "მხარი",
+  wrist: "მაჯა", hand: "ხელი", finger: "თითი", thumb: "ცერი", elbow: "იდაყვი", achilles: "აქილევსი", concussion: "ტვინის შერყევა",
+  toe: "ფეხის თითი", neck: "კისერი", knees: "მუხლები", heel: "ქუსლი", shin: "წვივი", rib: "ნეკნი", ribs: "ნეკნები",
+  oblique: "გვერდის კუნთი", abdomen: "მუცელი", chest: "მკერდი", face: "სახე", nose: "ცხვირი", eye: "თვალი", head: "თავი",
+  illness: "ავადმყოფობა", rest: "დასვენება", personal: "პირადი მიზეზი", suspension: "დისკვალიფიკაცია", leg: "ფეხი", arm: "ხელი", lower: "", left: "", right: "" };
+function missShort(reason) {
+  const r = (reason || "").trim(), lo = r.toLowerCase();
   if (!r) return "მიზეზი უცნობია";
-  if (/coach/i.test(r)) return "მწვრთნელის გადაწყვეტილება";
-  return r;
+  if (/coach/.test(lo)) return "მწვრთნელის გადაწყვეტილება";
+  if (/^rest$|\brest\b|load management/.test(lo)) return "დასვენება";
+  if (/injury management/.test(lo)) return "ტრავმის კონტროლი (" + (BODY_KA[(lo.match(/\((\w+)/) || [])[1]] || "ტრავმა") + ")";
+  if (/personal/.test(lo)) return "პირადი მიზეზი";
+  if (/illness|sick/.test(lo)) return "ავადმყოფობა";
+  if (/suspen/.test(lo)) return "დისკვალიფიკაცია";
+  if (/g league|g-league/.test(lo)) return "G ლიგაშია";
+  if (/not with (the )?team|away from (the )?team/.test(lo)) return "გუნდთან არ არის";
+  if (/surgery/.test(lo)) return "ოპერაცია";
+  const part = (r.match(/\(([^)]+)\)/) || [])[1];
+  if (part) {
+    const ka = part.toLowerCase().split(/[\s,/]+/).map((w) => BODY_KA[w] ?? null);
+    const known = ka.filter((x) => x);
+    return "ტრავმა: " + (known.length && !ka.includes(null) ? known.join(" ") : part);
+  }
+  if (/inj|sore|strain|sprain/.test(lo)) return "ტრავმა";
+  return r.length > 40 ? r.slice(0, 40) + "…" : r;
+}
+const missReason = (m) => missShort(m.reason);
+// OUT/? marker with an instant tooltip (hover on PC, tap on phone): date · short reason, then ESPN's own text
+function missTag(label, date, reason, cls = "") {
+  const full = (reason || "").trim();
+  const tip = `${date ? shortDay(date) + " · " : ""}${missShort(full)}${full && missShort(full) !== full ? "\n" + full : ""}`;
+  return `<span class="miss ${cls}" tabindex="0" data-tip="${esc(tip)}">${label}</span>`;
+}
+// last-N values with OUT markers, then games missed after the window and his status for the next game
+function slotsHtml(det, a, isMin) {
+  const s = alertSlots(det).map((sl) => sl.miss ? missTag("OUT", sl.miss.date, sl.miss.reason)
+    : num(sl.v, 0) + (!isMin && sl.m != null ? ` <small class="minl">${num(sl.m, 0)}min</small>` : "")).join(" · ");
+  const af = a && a.after;
+  if (!s || !af) return s;
+  const parts = [...af.later.map((m) => missTag("OUT", m.date, m.reason)),
+    ...(af.next ? [`<small class="muted" style="font-weight:400">${esc(shortDay(af.next.date))}:</small> ` + missTag(af.next.kind === "out" ? "OUT" : "?", af.next.date, af.next.reason, af.next.kind === "out" ? "" : "q")] : [])];
+  return s + ` <span class="after"><small class="muted" style="font-weight:400">| შემდეგ:</small> ${parts.join(" · ")}</span>`;
 }
 // played values + missed team games, in date order (old alerts have no missed_games)
 function alertSlots(det) {
@@ -291,6 +329,16 @@ function alertSlots(det) {
   const slots = vals.map((v, i) => ({ v, m: det.minutes_last ? det.minutes_last[i] : null, d: dates[i] || "" }));
   (det.missed_games || []).forEach((m) => slots.push({ miss: m, d: m.date || "" }));
   return slots.sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : 0));
+}
+// text line under the values: games missed after the signal window + the next game's status
+function afterLine(af) {
+  if (!af) return "";
+  const out = [];
+  if (af.later.length) out.push(`⚠️ სიგნალის შემდეგაც გამოტოვა: ${af.later.map((m) => esc(shortDay(m.date)) + ` (${esc(missShort(m.reason))})`).join(", ")}`);
+  if (af.next) out.push(af.next.kind === "out"
+    ? `🚫 შემდეგ მატჩს (${esc(shortDay(af.next.date))}) გამოტოვებს: ${esc(missShort(af.next.reason))}`
+    : `❓ შემდეგ მატჩზე (${esc(shortDay(af.next.date))}) საეჭვოა: ${esc(missShort(af.next.reason))}`);
+  return out.map((t) => `<div class="missed${af.next && t.startsWith("❓") ? " q" : ""}" title="${esc(af.next && !t.startsWith("⚠️") ? af.next.reason || "" : "")}">${t}</div>`).join("");
 }
 function alertCard(a) {
   const det = a.details || {};
@@ -301,8 +349,9 @@ function alertCard(a) {
       <div><b class="click" data-player="${esc(a.player_id)}" style="cursor:pointer">${esc(a.name || det.player_name)}</b>${a.watch ? ' <span class="star on">★</span>' : ""}<small>${esc(a.team || "")} · ${esc(STAT_KA[a.stat] || a.stat)}</small></div></div>
       <div style="text-align:right">${v ? pill(v[0], v[1]) : pill(s[0], s[1])}</div></div>
     <div class="change"><span class="pill ${up ? "good" : "bad"}">${up ? "▲ მატება" : "▼ კლება"}</span>
-      <span class="muted" title="საშუალო ბოლო ${a.window_games || 3} თამაშამდე"><small>საშუალო</small> ${num(a.season_avg)}${a.stat !== "minutes" && det.minutes_baseline != null ? ` <small class="minl">${num(det.minutes_baseline, 0)}min</small>` : ""}</span><span class="arrow">→</span><b title="ბოლო ${a.window_games || 3} თამაში, ძველიდან ახლისკენ"><small class="muted" style="font-size:12px;font-weight:400">ბოლო ${a.window_games || 3}:</small> ${alertSlots(det).map((sl) => sl.miss ? `<span class="miss" title="${esc(sl.miss.date.slice(5, 10).replace("-", "/"))}: ${esc(missReason(sl.miss))}">OUT</span>` : num(sl.v, 0) + (a.stat !== "minutes" && sl.m != null ? ` <small class="minl">${num(sl.m, 0)}min</small>` : "")).join(" · ")}</b></div>
+      <span class="muted" title="საშუალო ბოლო ${a.window_games || 3} თამაშამდე"><small>საშუალო</small> ${num(a.season_avg)}${a.stat !== "minutes" && det.minutes_baseline != null ? ` <small class="minl">${num(det.minutes_baseline, 0)}min</small>` : ""}</span><span class="arrow">→</span><b><small class="muted" title="ბოლო ${a.window_games || 3} თამაში, ძველიდან ახლისკენ" style="font-size:12px;font-weight:400">ბოლო ${a.window_games || 3}:</small> ${slotsHtml(det, a, a.stat === "minutes")}</b></div>
     ${(det.missed_games || []).length ? `<div class="missed">⚠️ გუნდის ბოლო ${det.team_games_in_window || a.window_games} თამაშიდან ${det.missed_games.length} გამოტოვა: ${det.missed_games.map((m) => esc(m.date.slice(5, 10).replace("-", "/")) + ` (${esc(missReason(m))})`).join(", ")}</div>` : ""}
+    ${afterLine(a.after)}
     <div class="facts"><span>⏱ წუთი: ${num(det.minutes_baseline)} → ${(det.minutes_last || []).map((x) => num(x, 0)).join("/")}</span>
       <span>🎯 FGA: ${num(det.fga_baseline)} → ${(det.fga_last || []).join("/")}</span>${det.priority != null ? `<span>⚡ ${num(det.priority, 0)}</span>` : ""}</div>
     ${a.prop ? `<div class="mline" title="${esc(oddsTitle(a.prop))}">ბაზრის ხაზი: <b>${num(a.prop.line)}</b> <span class="muted">(${esc(a.prop.provider)}${a.prop.game_date !== todayET() ? " · " + esc(a.prop.game_date) : ""})</span>
@@ -373,12 +422,12 @@ function watchCard(t) {
       <div><b class="click" data-player="${esc(t.player_id)}" style="cursor:pointer">${esc(a.name || det.player_name || t.player_id)}</b><small>${esc(a.team || "")} · ${esc(STAT_KA[t.stat] || t.stat)} · მონიშნა ${esc(t.added_by || "")} ${fmtDate(t.created_at)}</small></div></div>
       <div style="text-align:right">${pill(st[0], st[1])}</div></div>
     <div class="change"><span class="pill ${up ? "good" : "bad"}">${up ? "▲ მატება" : "▼ კლება"}</span>
-      <span class="muted"><small>საშუალო</small> ${num(t.baseline)}${!isMin && (det.minutes_baseline ?? f.minutes_baseline) != null ? ` <small class="minl">${num(det.minutes_baseline ?? f.minutes_baseline, 0)}min</small>` : ""}</span><span class="arrow">→</span><b><small class="muted" style="font-size:12px;font-weight:400">სიგნალი (ბოლო ${t.window_games || 3}):</small> ${alertSlots(det).map((sl) => sl.miss ? `<span class="miss" title="${esc(sl.miss.date.slice(5, 10).replace("-", "/"))}: ${esc(missReason(sl.miss))}">OUT</span>` : num(sl.v, 0) + (!isMin && sl.m != null ? ` <small class="minl">${num(sl.m, 0)}min</small>` : "")).join(" · ") || (t.signal_values || []).map((v) => num(v, 0)).join(" · ")}</b></div>
+      <span class="muted"><small>საშუალო</small> ${num(t.baseline)}${!isMin && (det.minutes_baseline ?? f.minutes_baseline) != null ? ` <small class="minl">${num(det.minutes_baseline ?? f.minutes_baseline, 0)}min</small>` : ""}</span><span class="arrow">→</span><b><small class="muted" style="font-size:12px;font-weight:400">სიგნალი (ბოლო ${t.window_games || 3}):</small> ${slotsHtml(det, a, isMin) || (t.signal_values || []).map((v) => num(v, 0)).join(" · ")}</b></div>
     ${t.note ? `<div class="note">📝 ${esc(t.note)}</div>` : ""}
     <h3>რა მოხდა სიგნალის შემდეგ</h3>
     ${games.length ? `<div class="table-wrap"><table class="follow"><thead><tr><th>თარიღი</th><th>მეტოქე</th><th class="num">${esc(STAT_KA[t.stat] || t.stat)}</th><th class="num">ბაზრის ხაზი</th><th>ხაზთან</th><th>სიგნალთან</th></tr></thead>
       <tbody>${games.map((g) => `<tr><td>${esc(shortDay(g.date))}</td><td>${g.home ? "" : "@ "}${esc(g.opp)}</td>${g.dnp
-        ? `<td colspan="4"><span class="miss" title="${esc(missReason(g))}">OUT</span> <small class="muted">${esc(missReason(g))}</small></td>`
+        ? `<td colspan="4">${missTag("OUT", g.date, g.reason)} <small class="muted">${esc(missReason(g))}</small></td>`
         : `<td class="num"><b>${num(g.value, 0)}</b>${!isMin && g.minutes != null ? ` <small class="minl">${num(g.minutes, 0)}min</small>` : ""}</td><td class="num">${g.line != null ? num(g.line) : `<span class="muted">–</span>`}</td>
           <td>${g.result ? pill(g.result === "over" ? "▲ მეტი" : g.result === "under" ? "▼ ნაკლები" : "ზუსტად", g.result === "over" ? "good" : g.result === "under" ? "bad" : "mute") : ""}</td>
           <td>${g.vs_signal ? pill(VS_SIGNAL[g.vs_signal][0], g.vs_signal === "cont" ? (up ? "good" : "bad") : g.vs_signal === "opposite" ? (up ? "bad" : "good") : "mute") : ""}</td>`}</tr>`).join("")}</tbody></table></div>
