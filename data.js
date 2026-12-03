@@ -76,6 +76,8 @@ const altLines = () => cached("altlines", async () => {
   return out;
 }).catch(() => ({}));
 const altFor = (alt, row) => (row && alt[row.player_id]?.[row.stat]?.[row.game_date]) || [];
+/* the other books' lines for the player's nearest date (used when DraftKings has not posted yet) */
+const altNext = (alt, pid, stat) => { const d = alt[pid]?.[stat] || {}; const k = Object.keys(d).sort()[0]; return k ? d[k] : []; };
 /* {player_id: {stat: row}}: the player's nearest game; a missing table or outage must not break other pages */
 const nextLines = () => cached("nextlines", async () => {
   const out = {};
@@ -321,8 +323,30 @@ async function minutesInfo(pids) {
   return out;
 }
 
+/* what our models say about each player's NEXT game: {player_id: {stat: {pred, bets}}}
+   pred = baseline_v1 projection (predictions table), bets = today's+ paper-bet decisions (strategies, no control) */
+async function modelInfo(pids) {
+  pids = [...new Set(pids.filter(Boolean))];
+  if (!pids.length) return {};
+  const today = todayET(), gm = byId(await games());
+  const [preds, bets] = await Promise.all([
+    sb("predictions", { select: "game_id,player_id,stat,predicted,low,high,naive", player_id: `in.(${pids.join(",")})`, actual: "is.null" }).catch(() => []),
+    sb("paper_bets", { select: "strategy,game_id,game_date,player_id,stat,side,line,odds,implied_prob,fair_prob,model_prob,edge,expected,placed,skip_reasons",
+      mode: "eq.live", player_id: `in.(${pids.join(",")})`, game_date: `gte.${today}`, strategy: "neq.control" }).catch(() => []),
+  ]);
+  const out = {};
+  for (const r of preds) {
+    const g = gm[r.game_id];
+    if (!g || g.is_final || g.et_date < today) continue;
+    const cur = (out[r.player_id] ||= {})[r.stat];
+    if (!cur?.pred || g.game_date < cur.pred.game_date) ((out[r.player_id][r.stat] ||= {}).pred = { ...r, game_date: g.game_date });
+  }
+  for (const b of bets) (((out[b.player_id] ||= {})[b.stat] ||= {}).bets ||= []).push(b);
+  return out;
+}
+
 async function decorateAlerts(rows) {
-  const [p, t, w, lines, tr, alt] = await Promise.all([players(), teams(), watchSet(), nextLines(), trackedMap(), altLines()]);
+  const [p, t, w, lines, tr, alt, mdl] = await Promise.all([players(), teams(), watchSet(), nextLines(), trackedMap(), altLines(), modelInfo(rows.map((a) => a.player_id))]);
   const ids = rows.map((a) => a.id);
   const [comments, why, aft, mins] = await Promise.all([
     ids.length ? sb("alert_comments", { select: "*", alert_id: `in.(${ids.join(",")})`, order: "created_at.asc" }) : [],
@@ -336,8 +360,8 @@ async function decorateAlerts(rows) {
     const pl = p[a.player_id] || {}, det = a.details || {};
     return { ...a, name: pl.full_name || det.player_name, team: t[det.team_id || pl.team_id]?.abbreviation,
       headshot: pl.headshot_url, priority: det.priority, watch: w.has(a.player_id), comments: byAlert[a.id] || [],
-      prop: lines[a.player_id]?.[a.stat] || null, alt: altFor(alt, lines[a.player_id]?.[a.stat]), noLine: why[a.player_id] || null, after: aft[a.id] || null,
-      tracked: !!tr[a.id]?.active, everTracked: !!tr[a.id], mins: mins[a.player_id] || null };
+      prop: lines[a.player_id]?.[a.stat] || null, alt: lines[a.player_id]?.[a.stat] ? altFor(alt, lines[a.player_id][a.stat]) : altNext(alt, a.player_id, a.stat), noLine: why[a.player_id] || null, after: aft[a.id] || null,
+      model: mdl[a.player_id]?.[a.stat] || null, tracked: !!tr[a.id]?.active, everTracked: !!tr[a.id], mins: mins[a.player_id] || null };
   });
 }
 
@@ -400,6 +424,10 @@ async function apiPredictions(q) {
     const rows = await sb("predictions", { select: "game_id,player_id,team_id,stat,predicted,low,high,naive,actual,in_range,features", game_id: `in.(${day.map((g) => g.id).join(",")})` });
     const by = {};
     for (const r of rows) ((by[r.game_id] ||= {})[r.player_id] ||= {})[r.stat] = r;
+    /* market line (DraftKings via ESPN, pre-game) next to each projection; an outage must not break the page */
+    const lrows = await sb("player_prop_lines", { select: "game_id,player_id,stat,line,over_odds,under_odds,provider",
+      game_id: `in.(${day.map((g) => g.id).join(",")})`, source: "eq.espn" }).catch(() => []);
+    for (const r of lrows) { const st = by[r.game_id]?.[r.player_id]?.[r.stat]; if (st && !st.market) st.market = r; }
     for (const g of day) {
       const plist = Object.entries(by[g.id] || {}).map(([pid, st]) => {
         const f = st.minutes || Object.values(st)[0];

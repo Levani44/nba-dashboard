@@ -225,3 +225,9 @@ details:not([open]) > summary::after { content: "▸"; }
 /* other books' prop lines next to DraftKings */
 .altl { font-size: 11px; color: var(--muted, #8a8f98); font-weight: 400; white-space: nowrap; }
 .altl .diff { color: var(--warn, #d08a00); font-weight: 600; }
+/* predictions legend, market line under projections, model block on signal cards */
+.card.legend { font-size: 13px; line-height: 1.6; }
+.card.legend .honest { margin-top: 6px; padding: 6px 10px; border-radius: 8px; background: var(--panel-2); }
+.pline { font-size: 11px; white-space: nowrap; }
+.alert .mline.model { border-left: 3px solid var(--accent, #6e8efb); }
+.alert .mline.model.bet { border-left-color: var(--warn, #d08a00); }

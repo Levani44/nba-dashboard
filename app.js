@@ -231,7 +231,9 @@ async function predictionsView(params) {
       <div class="hint">დიაპაზონში: ${num(a.in_range_pct, 0)}% · n=${a.n}</div></div>`; };
   const cell = (st) => { if (!st) return `<td class="num muted">–</td>`;
     const act = st.actual !== null && st.actual !== undefined;
-    return `<td class="num" title="დიაპაზონი ${num(st.low)}–${num(st.high)} · საშუალო ${num(st.naive)}"><b>${num(st.predicted)}</b>
+    const m = st.market, diff = m ? Number(st.predicted) - Number(m.line) : null;
+    const lineTxt = m ? `<br><small class="pline ${Math.abs(diff) < 0.5 ? "muted" : diff > 0 ? "up" : "down"}" title="${esc(`${m.provider} ხაზი ${num(m.line)} · ${oddsTitle(m)} · მოდელი ${diff > 0 ? "+" : ""}${num(diff, 1)}`)}">ხაზი ${num(m.line)} ${Math.abs(diff) < 0.5 ? "≈" : diff > 0 ? "▲" : "▼"}</small>` : "";
+    return `<td class="num" title="დიაპაზონი ${num(st.low)}–${num(st.high)} · სეზონის საშუალო ${num(st.naive)}"><b>${num(st.predicted)}</b>${lineTxt}
       ${act ? `<br><span class="pill ${st.in_range ? "good" : "bad"}">${num(st.actual, 0)}</span>` : `<br><small class="muted">${num(st.low, 0)}–${num(st.high, 0)}</small>`}</td>`; };
   const game = (G, idx) => { const g = G.game, final = g.is_final;
     const team = (tid) => G.players.filter((p) => p.team_id === tid);
@@ -247,11 +249,18 @@ async function predictionsView(params) {
       <div class="datebar"><button class="btn icon" ${prev ? `data-go="${prev}"` : "disabled"}>←</button>
         <select id="pdate">${d.dates.map((x) => `<option ${x === d.date ? "selected" : ""}>${x}</option>`).join("")}</select>
         <button class="btn icon" ${next ? `data-go="${next}"` : "disabled"}>→</button></div></div>
+    <div class="card legend">
+      <b>როგორ წავიკითხოთ:</b> თითო უჯრაში <b>მსხვილი</b> = მოდელის მოლოდინი ამ მატჩისთვის ·
+      <span class="up">ხაზი 19.5 ▲</span> / <span class="down">▼</span> = ბაზრის (DraftKings) ხაზი და მოდელი მასზე მაღლა თუ დაბლა ფიქრობს (≈ = ნახევარ ქულაზე ნაკლები სხვაობა) ·
+      <span class="muted">13–24</span> = დიაპაზონი, სადაც შედეგი ~3 მატჩიდან 2-ში უნდა მოხვდეს · მატჩის შემდეგ ჩნდება ფაქტი: <span class="pill good">21</span> დიაპაზონში მოხვდა, <span class="pill bad">30</span> ვერ მოხვდა.
+      მაუსი უჯრაზე = სეზონის საშუალო და კოეფიციენტები. სახელზე დაჭერა = მოთამაშის პროფილი.
+      ${acc.points ? `<div class="honest">⚠️ <b>გულწრფელად:</b> baseline_v1 ჯერ თითქმის ისეთივე ზუსტია, როგორც უბრალოდ სეზონის საშუალო (ქულები ±${num(acc.points.mae, 1)} vs ±${num(acc.points.naive_mae, 1)}, ${acc.points.improvement_pct > 0 ? "+" : ""}${num(acc.points.improvement_pct)}%). ორიენტირად გამოიყენე, არა ფსონის მიზეზად. ფსონების ცალკე მოდელი „სტრატეგიების“ გვერდზეა.</div>` : ""}
+    </div>
     ${d.date !== d.today ? `<div class="card notice">ℹ️ დღევანდელი (${esc(d.today)}, აშშ დროით) პროგნოზები ჯერ არ არის. ისინი ყოველდღე <b>15:00-ზე</b> (თბილისის დროით) ავტომატური გაშვების შემდეგ ჩნდება. ქვემოთ ბოლო ხელმისაწვდომი დღეა (${esc(d.date)}).</div>` : ""}
     ${d.games.length ? d.games.map(game).join("") : `<div class="card empty">პროგნოზები ჯერ არ არის. ისინი ყოველდღე 15:00-ზე (თბილისის დროით) ჩნდება.</div>`}
     <h2 class="mt" style="margin-top:28px">სიზუსტე ${live ? "(რეალური პროგნოზები)" : "(backtest: წარსული მატჩები, მხოლოდ მანამდე არსებული მონაცემით)"}</h2>
     <div class="grid kpis">${keys.map(([k, l]) => accCard(k, l)).join("")}</div>
-    <p class="muted" style="margin-top:4px">±ცდომილება = საშუალოდ რამდენით სცდება. „საშუალოსთან“ = თუ უბრალოდ სეზონის საშუალოს ვიტყოდით. მწვანე % = მოდელი ჯობია. ცხრილში: მსხვილი = პროგნოზი, ქვემოთ დიაპაზონი ან ფაქტი (მწვანე = დიაპაზონში მოხვდა).</p>`;
+    <p class="muted" style="margin-top:4px">±ცდომილება = საშუალოდ რამდენით სცდება. „საშუალოსთან“ = თუ უბრალოდ სეზონის საშუალოს ვიტყოდით. მწვანე % = მოდელი ჯობია. ცხრილში: მსხვილი = პროგნოზი, შემდეგ ბაზრის ხაზი, ქვემოთ დიაპაზონი ან ფაქტი (მწვანე = დიაპაზონში მოხვდა).</p>`;
   view.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => (location.hash = `#/predictions?date=${b.dataset.go}`)));
   $("#pdate").onchange = (e) => (location.hash = `#/predictions?date=${e.target.value}`);
   view.querySelectorAll("tr[data-player]").forEach((tr) => (tr.onclick = () => openPlayer(tr.dataset.player)));
@@ -349,6 +358,28 @@ function minsLine(m) {
   return `<div class="mins" title="საშუალო წუთები: მთელი სეზონი (${m.gp} თამაში), ბოლო 5 და ბოლო 3 ნათამაშები მატჩი">⏱ წუთები: სეზონი <b>${num(m.season, 0)}</b>
     · ბოლო 5: <b class="${cls(m.last5)}">${num(m.last5, 0)}</b> · ბოლო 3: <b class="${cls(m.last3)}">${num(m.last3, 0)}</b></div>`;
 }
+/* "what does our model think": baseline_v1 projection for the next game vs the line, plus the strategies' paper-bet decision */
+function modelBlock(a) {
+  const m = a.model;
+  if (!m) return "";
+  const pr = m.pred, line = a.prop && pr && a.prop.game_id === pr.game_id ? Number(a.prop.line) : null;
+  let html = "";
+  if (pr) {
+    const diff = line != null ? Number(pr.predicted) - line : null;
+    const verdict = diff == null ? "" : Math.abs(diff) < 0.5 ? pill("≈ ხაზთან ახლოს", "mute")
+      : diff > 0 ? pill(`▲ ხაზზე მაღლა +${num(diff, 1)}`, "good") : pill(`▼ ხაზზე დაბლა ${num(diff, 1)}`, "bad");
+    html += `<div class="mline model" title="baseline_v1: წუთები (ბოლო 5 ×0.6 + სეზონი ×0.4) × წუთში შედეგი × მეტოქე/შინ. სიზუსტით ჯერ სეზონის საშუალოს ტოლია.">🤖 მოდელი (შემდეგი თამაში): <b>${num(pr.predicted)}</b>
+      <span class="muted">დიაპაზონი ${num(pr.low, 0)}–${num(pr.high, 0)} · სეზონის საშუალო ${num(pr.naive)}</span> ${verdict}</div>`;
+  }
+  for (const b of m.bets || []) {
+    const st = STRAT[b.strategy]?.[0] || b.strategy;
+    const probs = b.model_prob != null ? ` · შანსი ${pct(b.model_prob, 0)} <span class="muted">(ბაზარი ${pct(b.implied_prob, 0)})</span>${b.edge != null ? ` · edge <b class="${b.edge > 0 ? "up" : "down"}">${b.edge > 0 ? "+" : ""}${pct(b.edge, 1)}</b>` : ""}` : "";
+    html += `<div class="mline model bet">📊 ${esc(st)}: ${b.placed ? `ქაღალდის ფსონი <b>${esc(SIDE_KA[b.side] || b.side)} ${num(b.line)}</b>${probs}`
+      : `<span class="muted">ფსონი არ დაიდო${b.side ? ` (${esc(SIDE_KA[b.side] || b.side)} ${num(b.line)})` : ""}: ${esc((b.skip_reasons || []).map((x) => x.text).join("; ") || "–")}</span>${probs}`}</div>`;
+  }
+  return html;
+}
+
 function alertCard(a) {
   const det = a.details || {};
   const up = a.rule === "above_avg_streak";
@@ -365,7 +396,9 @@ function alertCard(a) {
     <div class="facts"><span>⏱ წუთი: ${num(det.minutes_baseline)} → ${(det.minutes_last || []).map((x) => num(x, 0)).join("/")}</span>
       <span>🎯 FGA: ${num(det.fga_baseline)} → ${(det.fga_last || []).join("/")}</span>${det.priority != null ? `<span>⚡ ${num(det.priority, 0)}</span>` : ""}</div>
     ${a.prop ? `<div class="mline" title="${esc(oddsTitle(a.prop))}">ბაზრის ხაზი: <b>${num(a.prop.line)}</b> <span class="muted">(${esc(a.prop.provider)}${a.prop.game_date !== todayET() ? " · " + esc(a.prop.game_date) : ""})</span>${a.alt?.length ? ` ${altLinesHtml(a.alt, a.prop.line)}` : ""}
-      ${a.recent_avg != null ? `<span class="muted">ბოლო ${a.window_games || 3}-ის საშუალო ${num(a.recent_avg)}</span> ${vsLine(a.recent_avg, a.prop.line)}` : ""}</div>` : a.noLine ? `<div class="mline nol ${a.noLine.kind}" title="${esc(a.noLine.title || "")}">ბაზრის ხაზი: <span class="muted">${a.noLine.kind === "injury" ? "🩹 " : ""}${esc(a.noLine.text)}</span></div>` : ""}
+      ${a.recent_avg != null ? `<span class="muted">ბოლო ${a.window_games || 3}-ის საშუალო ${num(a.recent_avg)}</span> ${vsLine(a.recent_avg, a.prop.line)}` : ""}</div>` : a.alt?.length ? `<div class="mline">ბაზრის ხაზი: ${altLinesHtml(a.alt)} <span class="muted">(${a.alt[0].game_date !== todayET() ? esc(shortDay(a.alt[0].game_date)) + ", " : ""}DraftKings ჯერ არ დაუდია)</span>
+      ${a.recent_avg != null ? `<span class="muted">ბოლო ${a.window_games || 3}-ის საშუალო ${num(a.recent_avg)}</span> ${vsLine(a.recent_avg, a.alt[0].line)}` : ""}</div>` : a.noLine ? `<div class="mline nol ${a.noLine.kind}" title="${esc(a.noLine.title || "")}">ბაზრის ხაზი: <span class="muted">${a.noLine.kind === "injury" ? "🩹 " : ""}${esc(a.noLine.text)}</span></div>` : ""}
+    ${modelBlock(a)}
     ${a.conclusion ? `<p>${esc(a.conclusion)}</p>` : ""}
     <div class="actions">${Object.entries(STATUS).map(([k, [l]]) => `<button class="chip sm ${a.status === k ? "on" : ""}" data-status="${k}" data-alert="${a.id}">${l}</button>`).join("")}
       <button class="chip sm track ${a.tracked ? "on" : ""}" data-track="${a.id}" data-on="${a.tracked ? 1 : 0}" title="${a.tracked ? "მონიშნულია: შემდეგ თამაშებს ვადევნებ თვალს. დააჭირე მოსახსნელად" : "მონიშნე: ცალკე გვერდზე გამოჩნდება, რა მოხდა შემდეგ თამაშებში"}">👁 ${a.tracked ? "ვაკვირდები" : "დაკვირვება"}</button></div>
