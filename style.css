@@ -222,3 +222,6 @@ details:not([open]) > summary::after { content: "▸"; }
 .alert .mins b { color: var(--text); }
 .alert .mins b.good { color: var(--good, #30a46c); }
 .alert .mins b.bad { color: var(--bad, #e5484d); }
+/* other books' prop lines next to DraftKings */
+.altl { font-size: 11px; color: var(--muted, #8a8f98); font-weight: 400; white-space: nowrap; }
+.altl .diff { color: var(--warn, #d08a00); font-weight: 600; }

@@ -64,8 +64,18 @@ const todayET = () => etDate(new Date().toISOString());
 /* market player prop lines from today on (informational only) */
 const propLines = () => cached("props", () => sb("player_prop_lines", {
   select: "game_id,game_date,player_id,player_name,stat,line,over_odds,under_odds,provider,fetched_at",
-  game_date: `gte.${todayET()}`, order: "game_date.asc,provider.asc",
+  game_date: `gte.${todayET()}`, source: "eq.espn", order: "game_date.asc,provider.asc",
 }));
+/* second source (The Odds API: FanDuel, BetMGM, Caesars; points only): {player_id: {stat: {game_date: [rows]}}} */
+const altLines = () => cached("altlines", async () => {
+  const out = {};
+  for (const r of await sb("player_prop_lines", {
+    select: "game_date,player_id,stat,line,over_odds,under_odds,provider,fetched_at",
+    game_date: `gte.${todayET()}`, source: "eq.oddsapi", order: "provider.asc",
+  })) if (r.player_id) (((out[r.player_id] ||= {})[r.stat] ||= {})[r.game_date] ||= []).push(r);
+  return out;
+}).catch(() => ({}));
+const altFor = (alt, row) => (row && alt[row.player_id]?.[row.stat]?.[row.game_date]) || [];
 /* {player_id: {stat: row}}: the player's nearest game; a missing table or outage must not break other pages */
 const nextLines = () => cached("nextlines", async () => {
   const out = {};
@@ -197,8 +207,9 @@ async function apiPlayer(id) {
   const avg = rows.find((r) => r.id === id);
   const last5 = log.filter((r) => !r.did_not_play && +r.minutes > 0).slice(-5);
   const lastAvg = (k) => (last5.length ? last5.reduce((s, r) => s + (Number(r[k]) || 0), 0) / last5.length : null);
+  const alt = await altLines();
   const lines = Object.values((await nextLines())[id] || {}).sort((a, b) => statRank(a.stat) - statRank(b.stat))
-    .map((r) => ({ ...r, last5: lastAvg(r.stat), season: avg?.[r.stat] ?? null }));
+    .map((r) => ({ ...r, last5: lastAvg(r.stat), season: avg?.[r.stat] ?? null, alt: altFor(alt, r) }));
   return { player: { ...pl, team: t[pl.team_id] || {} }, avg, lines, log, injuries: inj,
     alerts: (await decorateAlerts(alerts)).sort(alertOrder), watch: w.has(id) };
 }
@@ -311,7 +322,7 @@ async function minutesInfo(pids) {
 }
 
 async function decorateAlerts(rows) {
-  const [p, t, w, lines, tr] = await Promise.all([players(), teams(), watchSet(), nextLines(), trackedMap()]);
+  const [p, t, w, lines, tr, alt] = await Promise.all([players(), teams(), watchSet(), nextLines(), trackedMap(), altLines()]);
   const ids = rows.map((a) => a.id);
   const [comments, why, aft, mins] = await Promise.all([
     ids.length ? sb("alert_comments", { select: "*", alert_id: `in.(${ids.join(",")})`, order: "created_at.asc" }) : [],
@@ -325,7 +336,7 @@ async function decorateAlerts(rows) {
     const pl = p[a.player_id] || {}, det = a.details || {};
     return { ...a, name: pl.full_name || det.player_name, team: t[det.team_id || pl.team_id]?.abbreviation,
       headshot: pl.headshot_url, priority: det.priority, watch: w.has(a.player_id), comments: byAlert[a.id] || [],
-      prop: lines[a.player_id]?.[a.stat] || null, noLine: why[a.player_id] || null, after: aft[a.id] || null,
+      prop: lines[a.player_id]?.[a.stat] || null, alt: altFor(alt, lines[a.player_id]?.[a.stat]), noLine: why[a.player_id] || null, after: aft[a.id] || null,
       tracked: !!tr[a.id]?.active, everTracked: !!tr[a.id], mins: mins[a.player_id] || null };
   });
 }
@@ -403,7 +414,7 @@ async function apiPredictions(q) {
 }
 
 async function apiLines(q) {
-  const [rows, gs, t, p, st] = await Promise.all([propLines(), games(), teams(), players(), stats()]);
+  const [rows, gs, t, p, st, alt] = await Promise.all([propLines(), games(), teams(), players(), stats(), altLines()]);
   const dates = [...new Set(rows.map((r) => r.game_date))].sort();
   const date = q.date && dates.includes(q.date) ? q.date : dates[0] || null;
   const gmap = byId(gs);
@@ -417,7 +428,7 @@ async function apiLines(q) {
   for (const r of rows.filter((x) => x.game_date === date)) {
     const pid = r.player_id || r.player_name;
     const pl = ((byGame[r.game_id || ""] ||= {})[pid] ||= { id: r.player_id, name: r.player_name, team_id: p[r.player_id]?.team_id, stats: {} });
-    pl.stats[r.stat] = { ...r, last5: r.player_id ? last5(r.player_id, r.stat) : null };
+    pl.stats[r.stat] = { ...r, last5: r.player_id ? last5(r.player_id, r.stat) : null, alt: altFor(alt, r) };
   }
   const order = (pl) => Number(pl.stats.points?.line ?? -1);
   const out = Object.entries(byGame).map(([gid, gplayers]) => {

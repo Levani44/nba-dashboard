@@ -7,6 +7,8 @@ const api = (path) => window.NBA.api(path);
 
 const STAT_KA = { points: "ქულები", rebounds: "მოხსნები", assists: "პასები", blocks: "ბლოკები", fg3m: "სამქულიანები", minutes: "წუთები" };
 const LINE_STAT_KA = { ...STAT_KA, steals: "მოპარვები" };
+/* other books' lines next to DraftKings: "FanDuel 24.5 · BetMGM 25.5" (odds on hover), highlighted if different */
+const altLinesHtml = (alt, main) => (alt && alt.length ? `<span class="altl">${alt.map((x) => `<span title="${esc(x.provider + ": " + oddsTitle(x))}" class="${main != null && Number(x.line) !== Number(main) ? "diff" : ""}">${esc(x.provider)} ${num(x.line)}</span>`).join(" · ")}</span>` : "");
 const oddsTitle = (r) => (r.over_odds || r.under_odds ? `მეტი ${r.over_odds || "–"} / ნაკლები ${r.under_odds || "–"}` : "");
 const VERDICT = {
   real_change: ["რეალური ცვლილება", "good"], noise: ["შემთხვევითი რყევა", "mute"], unclear: ["გაურკვეველი", "warn"],
@@ -201,7 +203,7 @@ async function openPlayer(id) {
       .map(([l, v]) => `<div><b>${v ?? "–"}</b><small>${l}</small></div>`).join("")}</div>
     ${d.lines.length ? `<h2>ბაზრის ხაზები <small class="muted" style="font-weight:400">${esc(d.lines[0].provider)} · ${esc(d.lines[0].game_date)}</small></h2><div class="table-wrap mb"><table>
       <thead><tr><th>სტატისტიკა</th><th class="num">ხაზი</th><th class="num">ბოლო 5-ის საშუალო</th><th class="num">სეზონის საშუალო</th><th></th></tr></thead>
-      <tbody>${d.lines.map((r) => `<tr><td>${esc(LINE_STAT_KA[r.stat] || r.stat)}</td><td class="num" title="${esc(oddsTitle(r))}"><b>${num(r.line)}</b></td><td class="num">${num(r.last5)}</td><td class="num">${num(r.season)}</td><td>${vsLine(r.last5, r.line)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+      <tbody>${d.lines.map((r) => `<tr><td>${esc(LINE_STAT_KA[r.stat] || r.stat)}</td><td class="num" title="${esc(oddsTitle(r))}"><b>${num(r.line)}</b>${r.alt?.length ? `<br>${altLinesHtml(r.alt, r.line)}` : ""}</td><td class="num">${num(r.last5)}</td><td class="num">${num(r.season)}</td><td>${vsLine(r.last5, r.line)}</td></tr>`).join("")}</tbody></table></div>` : ""}
     <div class="toolbar" style="justify-content:space-between"><h2 style="margin:0">ფორმა თამაშების მიხედვით</h2>
       <div class="chips" id="pkeys">${Object.entries(STAT_KA).map(([k, l]) => `<button class="chip ${k === key ? "on" : ""}" data-k="${k}">${l}</button>`).join("")}</div></div>
     <div id="pchart" class="mt"></div><p class="muted" style="margin:4px 0 0">წყვეტილი ხაზი = სეზონის საშუალო</p>
@@ -258,7 +260,7 @@ async function predictionsView(params) {
 /* ---------------- Market lines ---------------- */
 async function linesView(params) {
   const d = await api("/api/lines" + (params.date ? `?date=${encodeURIComponent(params.date)}` : ""));
-  const cell = (st) => (st ? `<td class="num" title="${esc(oddsTitle(st))}"><b>${num(st.line)}</b>${st.last5 != null ? `<br><small class="${Number(st.last5) > Number(st.line) ? "up" : Number(st.last5) < Number(st.line) ? "down" : "muted"}">${num(st.last5)}</small>` : ""}</td>` : `<td class="num muted">–</td>`);
+  const cell = (st) => (st ? `<td class="num" title="${esc(oddsTitle(st))}"><b>${num(st.line)}</b>${st.alt?.length ? `<br>${altLinesHtml(st.alt, st.line)}` : ""}${st.last5 != null ? `<br><small class="${Number(st.last5) > Number(st.line) ? "up" : Number(st.last5) < Number(st.line) ? "down" : "muted"}">${num(st.last5)}</small>` : ""}</td>` : `<td class="num muted">–</td>`);
   const table = (rows) => `<div class="table-wrap"><table><thead><tr><th>მოთამაშე</th>${d.stats.map((s) => `<th class="num">${esc(LINE_STAT_KA[s] || s)}</th>`).join("")}</tr></thead>
     <tbody>${rows.map((p) => `<tr ${p.id ? `class="click" data-player="${esc(p.id)}"` : ""}><td><b>${esc(p.name)}</b></td>${d.stats.map((s) => cell(p.stats[s])).join("")}</tr>`).join("")}</tbody></table></div>`;
   const game = (G) => {
@@ -362,7 +364,7 @@ function alertCard(a) {
     ${minsLine(a.mins)}
     <div class="facts"><span>⏱ წუთი: ${num(det.minutes_baseline)} → ${(det.minutes_last || []).map((x) => num(x, 0)).join("/")}</span>
       <span>🎯 FGA: ${num(det.fga_baseline)} → ${(det.fga_last || []).join("/")}</span>${det.priority != null ? `<span>⚡ ${num(det.priority, 0)}</span>` : ""}</div>
-    ${a.prop ? `<div class="mline" title="${esc(oddsTitle(a.prop))}">ბაზრის ხაზი: <b>${num(a.prop.line)}</b> <span class="muted">(${esc(a.prop.provider)}${a.prop.game_date !== todayET() ? " · " + esc(a.prop.game_date) : ""})</span>
+    ${a.prop ? `<div class="mline" title="${esc(oddsTitle(a.prop))}">ბაზრის ხაზი: <b>${num(a.prop.line)}</b> <span class="muted">(${esc(a.prop.provider)}${a.prop.game_date !== todayET() ? " · " + esc(a.prop.game_date) : ""})</span>${a.alt?.length ? ` ${altLinesHtml(a.alt, a.prop.line)}` : ""}
       ${a.recent_avg != null ? `<span class="muted">ბოლო ${a.window_games || 3}-ის საშუალო ${num(a.recent_avg)}</span> ${vsLine(a.recent_avg, a.prop.line)}` : ""}</div>` : a.noLine ? `<div class="mline nol ${a.noLine.kind}" title="${esc(a.noLine.title || "")}">ბაზრის ხაზი: <span class="muted">${a.noLine.kind === "injury" ? "🩹 " : ""}${esc(a.noLine.text)}</span></div>` : ""}
     ${a.conclusion ? `<p>${esc(a.conclusion)}</p>` : ""}
     <div class="actions">${Object.entries(STATUS).map(([k, [l]]) => `<button class="chip sm ${a.status === k ? "on" : ""}" data-status="${k}" data-alert="${a.id}">${l}</button>`).join("")}
