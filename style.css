@@ -149,6 +149,9 @@ tr.dnp td { color: var(--muted); }
 .miss { font-size: 12px; font-weight: 600; color: var(--bad, #e5484d); border: 1px dashed var(--bad, #e5484d); border-radius: 6px; padding: 0 5px; }
 .alert .missed { margin: 6px 0; padding: 6px 8px; border-radius: 8px; font-size: 13px; color: var(--bad, #e5484d); background: rgba(229,72,77,.1); }
 .minl { font-size: 10px; font-weight: 400; color: var(--bad, #e5484d); }
+/* overtime game marker (OT / 2OT): next to single-game values */
+.ot { font-size: 9px; font-weight: 700; color: var(--warn); background: var(--warn-soft); border-radius: 4px; padding: 0 3px; margin-left: 2px; vertical-align: 1px; cursor: help; }
+.chart text.ot { font-size: 8px; font-weight: 700; fill: var(--warn); }
 .empty { color: var(--muted); padding: 30px; text-align: center; }
 .mt { margin-top: 16px; }
 .muted { color: var(--muted); }

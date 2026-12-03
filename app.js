@@ -89,7 +89,7 @@ async function gamesView(params) {
   const card = (g) => {
     const final = g.is_final, hw = final && g.home_score > g.away_score, aw = final && g.away_score > g.home_score;
     const row = (t, s, win, lose) => `<div class="row ${lose ? "lose" : ""}"><span class="team"><img src="${esc(t.logo_url)}" alt="" loading="lazy"><span><b>${esc(t.abbreviation)}</b> <span class="muted">${esc(t.display_name)}</span></span></span><span class="score">${s ?? ""}</span></div>`;
-    const state = final ? pill("დასრულდა", "mute") : g.status === "STATUS_IN_PROGRESS" ? pill("მიმდინარე", "bad") : pill(new Date(g.game_date).toLocaleTimeString("ka-GE", { hour: "2-digit", minute: "2-digit" }), "info");
+    const state = final ? pill("დასრულდა", "mute") + otTag(g.periods) : g.status === "STATUS_IN_PROGRESS" ? pill("მიმდინარე", "bad") : pill(new Date(g.game_date).toLocaleTimeString("ka-GE", { hour: "2-digit", minute: "2-digit" }), "info");
     return `<div class="card game ${final ? "click" : ""}" ${final ? `data-game="${esc(g.id)}"` : ""}>
       ${row(g.away, g.away_score, aw, hw)}${row(g.home, g.home_score, hw, aw)}
       <div class="meta"><span>${g.top ? `⭐ ${esc(g.top.name)} (${esc(g.top.team)}) ${g.top.points} ქ.` : "სტუმარი / მასპინძელი"}</span>${state}</div></div>`;
@@ -169,6 +169,13 @@ async function toggleWatch(id, active) {
   return true;
 }
 
+/* overtime marker: periods 5 -> "OT", 6 -> "2OT" ... (empty for regulation / unknown) */
+function otText(periods) { const n = Number(periods) - 4; return n > 0 ? (n === 1 ? "OT" : `${n}OT`) : ""; }
+function otTag(periods) {
+  const t = otText(periods);
+  return t ? ` <small class="ot" title="ოვერტაიმი: ${Number(periods) - 4} დამატებითი პერიოდი (5-5 წუთი), ამიტომ ციფრები შეიძლება გაბერილი იყოს">${t}</small>` : "";
+}
+
 function barChart(log, key, avg) {
   // showMin: under each bar, also show the minutes played in that game (not needed on the minutes chart itself)
   const showMin = key !== "minutes";
@@ -180,8 +187,9 @@ function barChart(log, key, avg) {
   const y = (v) => H - PB - (v / max) * (H - P - PB);
   const mins = (r) => (r.did_not_play || r.minutes == null ? "" : `${Math.round(Number(r.minutes))}min`);
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" style="height:${H}px">
-    ${log.map((r, i) => { const v = r.did_not_play ? 0 : Number(r[key]) || 0, m = mins(r); return `<rect class="bar ${r.did_not_play ? "dnp" : ""}" x="${x(i)}" y="${y(v)}" width="${bw}" height="${H - PB - y(v)}" rx="4"><title>${esc(r.date)} vs ${esc(r.opp)}: ${v}${m ? " · " + m : ""}</title></rect>
+    ${log.map((r, i) => { const v = r.did_not_play ? 0 : Number(r[key]) || 0, m = mins(r), ot = otText(r.periods); return `<rect class="bar ${r.did_not_play ? "dnp" : ""}" x="${x(i)}" y="${y(v)}" width="${bw}" height="${H - PB - y(v)}" rx="4"><title>${esc(r.date)} vs ${esc(r.opp)}: ${v}${m ? " · " + m : ""}${ot ? " · " + ot : ""}</title></rect>
       <text x="${x(i) + bw / 2}" y="${y(v) - 4}" text-anchor="middle">${r.did_not_play ? "" : v}</text>
+      ${ot ? `<text class="ot" x="${x(i) + bw / 2}" y="${Math.max(8, y(v) - 15)}" text-anchor="middle"><title>ოვერტაიმი</title>${ot}</text>` : ""}
       <text x="${x(i) + bw / 2}" y="${H - PB + 13}" text-anchor="middle">${esc(r.opp || "")}</text>
       ${showMin ? `<text class="min" x="${x(i) + bw / 2}" y="${H - 7}" text-anchor="middle">${r.did_not_play ? "DNP" : m}</text>` : ""}`; }).join("")}
     ${avg ? `<line class="avg" x1="${P}" x2="${W - P}" y1="${y(avg)}" y2="${y(avg)}"/>` : ""}
@@ -210,7 +218,7 @@ async function openPlayer(id) {
     ${d.alerts.length ? `<h2 class="mt">სიგნალები</h2>${d.alerts.map(alertCard).join("")}` : ""}
     <h2 class="mt">თამაშების ჟურნალი</h2><div class="table-wrap"><table>
       <thead><tr><th>თარიღი</th><th>მეტოქე</th><th>შედეგი</th><th class="num">PTS</th><th class="num">MIN</th><th class="num">REB</th><th class="num">AST</th><th class="num">BLK</th><th class="num">FG</th><th class="num">3PT</th><th class="num">+/-</th></tr></thead>
-      <tbody>${[...d.log].reverse().map((r) => `<tr class="${r.did_not_play ? "dnp" : ""}"><td>${esc(r.date)}</td><td>${r.home ? "" : "@ "}${esc(r.opp)}</td><td>${r.result ? pill(r.result + " " + r.score, r.result === "W" ? "good" : "bad") : ""}</td>
+      <tbody>${[...d.log].reverse().map((r) => `<tr class="${r.did_not_play ? "dnp" : ""}"><td>${esc(r.date)}</td><td>${r.home ? "" : "@ "}${esc(r.opp)}</td><td>${r.result ? pill(r.result + " " + r.score, r.result === "W" ? "good" : "bad") : ""}${otTag(r.periods)}</td>
         ${r.did_not_play ? `<td colspan="8" class="muted">DNP ${esc(r.dnp_reason || "")}</td>` : `<td class="num"><b>${r.points}</b></td><td class="num">${num(r.minutes, 0)}</td><td class="num">${r.rebounds}</td><td class="num">${r.assists}</td><td class="num">${r.blocks}</td><td class="num">${r.fgm}-${r.fga}</td><td class="num">${r.fg3m}-${r.fg3a}</td><td class="num">${r.plus_minus > 0 ? "+" : ""}${r.plus_minus ?? ""}</td>`}</tr>`).join("")}</tbody></table></div>`);
   drawChart();
   $("#pkeys").querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => { key = b.dataset.k; $("#pkeys").querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c === b)); drawChart(); }));
@@ -327,7 +335,7 @@ function missTag(label, date, reason, cls = "") {
 // last-N values with OUT markers, then games missed after the window and his status for the next game
 function slotsHtml(det, a, isMin) {
   const s = alertSlots(det).map((sl) => sl.miss ? missTag("OUT", sl.miss.date, sl.miss.reason)
-    : num(sl.v, 0) + (!isMin && sl.m != null ? ` <small class="minl">${num(sl.m, 0)}min</small>` : "")).join(" · ");
+    : num(sl.v, 0) + (!isMin && sl.m != null ? ` <small class="minl">${num(sl.m, 0)}min</small>` : "") + otTag(a?.ot?.[sl.g])).join(" · ");
   const af = a && a.after;
   if (!s || !af) return s;
   const parts = [...af.later.map((m) => missTag("OUT", m.date, m.reason)),
@@ -336,8 +344,8 @@ function slotsHtml(det, a, isMin) {
 }
 // played values + missed team games, in date order (old alerts have no missed_games)
 function alertSlots(det) {
-  const vals = det.last_values || [], dates = det.last_game_dates || [];
-  const slots = vals.map((v, i) => ({ v, m: det.minutes_last ? det.minutes_last[i] : null, d: dates[i] || "" }));
+  const vals = det.last_values || [], dates = det.last_game_dates || [], gids = det.last_game_ids || [];
+  const slots = vals.map((v, i) => ({ v, m: det.minutes_last ? det.minutes_last[i] : null, d: dates[i] || "", g: gids[i] }));
   (det.missed_games || []).forEach((m) => slots.push({ miss: m, d: m.date || "" }));
   return slots.sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : 0));
 }
@@ -495,7 +503,7 @@ function watchCard(t) {
     ${games.length ? `<div class="table-wrap"><table class="follow"><thead><tr><th>თარიღი</th><th>მეტოქე</th><th class="num">${esc(STAT_KA[t.stat] || t.stat)}</th><th class="num">ბაზრის ხაზი</th><th>ხაზთან</th><th>სიგნალთან</th></tr></thead>
       <tbody>${games.map((g) => `<tr><td>${esc(shortDay(g.date))}</td><td>${g.home ? "" : "@ "}${esc(g.opp)}</td>${g.dnp
         ? `<td colspan="4">${missTag("OUT", g.date, g.reason)} <small class="muted">${esc(missReason(g))}</small></td>`
-        : `<td class="num"><b>${num(g.value, 0)}</b>${!isMin && g.minutes != null ? ` <small class="minl">${num(g.minutes, 0)}min</small>` : ""}</td><td class="num">${g.line != null ? num(g.line) : `<span class="muted">–</span>`}</td>
+        : `<td class="num"><b>${num(g.value, 0)}</b>${!isMin && g.minutes != null ? ` <small class="minl">${num(g.minutes, 0)}min</small>` : ""}${otTag(t.ot?.[g.game_id])}</td><td class="num">${g.line != null ? num(g.line) : `<span class="muted">–</span>`}</td>
           <td>${g.result ? pill(g.result === "over" ? "▲ მეტი" : g.result === "under" ? "▼ ნაკლები" : "ზუსტად", g.result === "over" ? "good" : g.result === "under" ? "bad" : "mute") : ""}</td>
           <td>${g.vs_signal ? pill(VS_SIGNAL[g.vs_signal][0], g.vs_signal === "cont" ? (up ? "good" : "bad") : g.vs_signal === "opposite" ? (up ? "bad" : "good") : "mute") : ""}</td>`}</tr>`).join("")}</tbody></table></div>
       <div class="facts"><span>📊 ${f.played} თამაშის საშუალო: <b>${num(f.avg)}</b> (სიგნალამდე ${num(t.baseline)})</span>

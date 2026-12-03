@@ -200,7 +200,7 @@ async function apiPlayer(id) {
     const g = gmap[s.game_id], home = s.team_id === g.home_team_id;
     const opp = home ? g.away_team_id : g.home_team_id;
     const [my, th] = home ? [g.home_score, g.away_score] : [g.away_score, g.home_score];
-    return { ...s, date: g.et_date, opp: t[opp]?.abbreviation, home, result: g.is_final ? ((my || 0) > (th || 0) ? "W" : "L") : "", score: `${my}-${th}` };
+    return { ...s, date: g.et_date, opp: t[opp]?.abbreviation, home, periods: g.periods, result: g.is_final ? ((my || 0) > (th || 0) ? "W" : "L") : "", score: `${my}-${th}` };
   }).sort((a, b) => a.date.localeCompare(b.date));
   const [inj, alerts] = await Promise.all([
     sb("injuries", { select: "*", player_id: `eq.${id}`, order: "reported_at.desc", limit: 3 }, { all: false }),
@@ -345,8 +345,11 @@ async function modelInfo(pids) {
   return out;
 }
 
+/* overtime games: game_id -> periods played (5 = OT, 6 = 2OT ...) */
+const otGames = async () => Object.fromEntries((await games()).filter((g) => g.periods > 4).map((g) => [g.id, g.periods]));
+
 async function decorateAlerts(rows) {
-  const [p, t, w, lines, tr, alt, mdl] = await Promise.all([players(), teams(), watchSet(), nextLines(), trackedMap(), altLines(), modelInfo(rows.map((a) => a.player_id))]);
+  const [p, t, w, lines, tr, alt, mdl, ot] = await Promise.all([players(), teams(), watchSet(), nextLines(), trackedMap(), altLines(), modelInfo(rows.map((a) => a.player_id)), otGames()]);
   const ids = rows.map((a) => a.id);
   const [comments, why, aft, mins] = await Promise.all([
     ids.length ? sb("alert_comments", { select: "*", alert_id: `in.(${ids.join(",")})`, order: "created_at.asc" }) : [],
@@ -361,7 +364,7 @@ async function decorateAlerts(rows) {
     return { ...a, name: pl.full_name || det.player_name, team: t[det.team_id || pl.team_id]?.abbreviation,
       headshot: pl.headshot_url, priority: det.priority, watch: w.has(a.player_id), comments: byAlert[a.id] || [],
       prop: lines[a.player_id]?.[a.stat] || null, alt: lines[a.player_id]?.[a.stat] ? altFor(alt, lines[a.player_id][a.stat]) : altNext(alt, a.player_id, a.stat), noLine: why[a.player_id] || null, after: aft[a.id] || null,
-      model: mdl[a.player_id]?.[a.stat] || null, tracked: !!tr[a.id]?.active, everTracked: !!tr[a.id], mins: mins[a.player_id] || null };
+      model: mdl[a.player_id]?.[a.stat] || null, ot, tracked: !!tr[a.id]?.active, everTracked: !!tr[a.id], mins: mins[a.player_id] || null };
   });
 }
 
@@ -379,14 +382,14 @@ async function apiWatch(q) {
   const archived = q.archived === "1";
   const rows = await sb("tracked_signals", { select: "*", active: `eq.${!archived}`, order: "created_at.desc" });
   if (!rows.length) return { archived, items: [], feed: archived ? [] : await watchFeed().catch(() => []), players: await players() };
-  const [alerts, obs, feed, p] = await Promise.all([
+  const [alerts, obs, feed, p, ot] = await Promise.all([
     sb("alerts", { select: "*", id: `in.(${rows.map((r) => r.alert_id).join(",")})` }).then(decorateAlerts),
     sb("tracked_observations", { select: "*", tracked_id: `in.(${rows.map((r) => r.id).join(",")})`, order: "obs_date.desc,id.desc" }),
-    archived ? [] : watchFeed().catch(() => []), players(),
+    archived ? [] : watchFeed().catch(() => []), players(), otGames(),
   ]);
   const am = byId(alerts), byT = {};
   for (const o of obs) (byT[o.tracked_id] ||= []).push(o);
-  const items = rows.map((r) => ({ ...r, alert: am[r.alert_id] || null, obs: byT[r.id] || [] }))
+  const items = rows.map((r) => ({ ...r, alert: am[r.alert_id] || null, obs: byT[r.id] || [], ot }))
     .sort((a, b) => (statRank(a.stat) - statRank(b.stat)) || b.created_at.localeCompare(a.created_at));
   return { archived, items, feed, players: p };
 }
