@@ -293,13 +293,31 @@ async function afterWindow(rows, p) {
   return out;
 }
 
+/* minutes per player: season average and the average of his last 5 / last 3 played games
+   (Levan 2026-12-03: filter signals by season minutes, see on the card whether his role changed) */
+async function minutesInfo(pids) {
+  if (!pids.length) return {};
+  const [gs, ...parts] = await Promise.all([games(), ...Array.from({ length: Math.ceil(pids.length / 80) }, (_, i) =>
+    sb("player_game_stats", { select: "player_id,game_id,minutes,did_not_play", player_id: `in.(${pids.slice(i * 80, i * 80 + 80).join(",")})` }))]);
+  const date = Object.fromEntries(gs.map((g) => [g.id, g.game_date])), by = {};
+  for (const r of parts.flat()) if (!r.did_not_play && +r.minutes > 0) (by[r.player_id] ||= []).push([date[r.game_id] || "", +r.minutes]);
+  const avg = (a) => (a.length ? Math.round((a.reduce((x, y) => x + y[1], 0) / a.length) * 10) / 10 : null);
+  const out = {};
+  for (const [id, a] of Object.entries(by)) {
+    a.sort((x, y) => (x[0] < y[0] ? -1 : x[0] > y[0] ? 1 : 0));
+    out[id] = { season: avg(a), last5: avg(a.slice(-5)), last3: avg(a.slice(-3)), gp: a.length };
+  }
+  return out;
+}
+
 async function decorateAlerts(rows) {
   const [p, t, w, lines, tr] = await Promise.all([players(), teams(), watchSet(), nextLines(), trackedMap()]);
   const ids = rows.map((a) => a.id);
-  const [comments, why, aft] = await Promise.all([
+  const [comments, why, aft, mins] = await Promise.all([
     ids.length ? sb("alert_comments", { select: "*", alert_id: `in.(${ids.join(",")})`, order: "created_at.asc" }) : [],
     noLineReasons(rows, p, lines).catch(() => ({})),
     afterWindow(rows, p).catch(() => ({})),
+    minutesInfo([...new Set(rows.map((a) => a.player_id))]).catch(() => ({})),
   ]);
   const byAlert = {};
   for (const c of comments) (byAlert[c.alert_id] ||= []).push(c);
@@ -308,7 +326,7 @@ async function decorateAlerts(rows) {
     return { ...a, name: pl.full_name || det.player_name, team: t[det.team_id || pl.team_id]?.abbreviation,
       headshot: pl.headshot_url, priority: det.priority, watch: w.has(a.player_id), comments: byAlert[a.id] || [],
       prop: lines[a.player_id]?.[a.stat] || null, noLine: why[a.player_id] || null, after: aft[a.id] || null,
-      tracked: !!tr[a.id]?.active, everTracked: !!tr[a.id] };
+      tracked: !!tr[a.id]?.active, everTracked: !!tr[a.id], mins: mins[a.player_id] || null };
   });
 }
 

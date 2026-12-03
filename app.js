@@ -340,6 +340,13 @@ function afterLine(af) {
     : `❓ შემდეგ მატჩზე (${esc(shortDay(af.next.date))}) საეჭვოა: ${esc(missShort(af.next.reason))}`);
   return out.map((t) => `<div class="missed${af.next && t.startsWith("❓") ? " q" : ""}" title="${esc(af.next && !t.startsWith("⚠️") ? af.next.reason || "" : "")}">${t}</div>`).join("");
 }
+// season / last-5 / last-3 average minutes; a recent average >15% off the season one is highlighted
+function minsLine(m) {
+  if (!m || m.season == null) return "";
+  const cls = (x) => (x == null ? "" : x > m.season * 1.15 ? "good" : x < m.season * 0.85 ? "bad" : "");
+  return `<div class="mins" title="საშუალო წუთები: მთელი სეზონი (${m.gp} თამაში), ბოლო 5 და ბოლო 3 ნათამაშები მატჩი">⏱ წუთები: სეზონი <b>${num(m.season, 0)}</b>
+    · ბოლო 5: <b class="${cls(m.last5)}">${num(m.last5, 0)}</b> · ბოლო 3: <b class="${cls(m.last3)}">${num(m.last3, 0)}</b></div>`;
+}
 function alertCard(a) {
   const det = a.details || {};
   const up = a.rule === "above_avg_streak";
@@ -352,6 +359,7 @@ function alertCard(a) {
       <span class="muted" title="საშუალო ბოლო ${a.window_games || 3} თამაშამდე"><small>საშუალო</small> ${num(a.season_avg)}${a.stat !== "minutes" && det.minutes_baseline != null ? ` <small class="minl">${num(det.minutes_baseline, 0)}min</small>` : ""}</span><span class="arrow">→</span><b><small class="muted" title="ბოლო ${a.window_games || 3} თამაში, ძველიდან ახლისკენ" style="font-size:12px;font-weight:400">ბოლო ${a.window_games || 3}:</small> ${slotsHtml(det, a, a.stat === "minutes")}</b></div>
     ${(det.missed_games || []).length ? `<div class="missed">⚠️ გუნდის ბოლო ${det.team_games_in_window || a.window_games} თამაშიდან ${det.missed_games.length} გამოტოვა: ${det.missed_games.map((m) => esc(m.date.slice(5, 10).replace("-", "/")) + ` (${esc(missReason(m))})`).join(", ")}</div>` : ""}
     ${afterLine(a.after)}
+    ${minsLine(a.mins)}
     <div class="facts"><span>⏱ წუთი: ${num(det.minutes_baseline)} → ${(det.minutes_last || []).map((x) => num(x, 0)).join("/")}</span>
       <span>🎯 FGA: ${num(det.fga_baseline)} → ${(det.fga_last || []).join("/")}</span>${det.priority != null ? `<span>⚡ ${num(det.priority, 0)}</span>` : ""}</div>
     ${a.prop ? `<div class="mline" title="${esc(oddsTitle(a.prop))}">ბაზრის ხაზი: <b>${num(a.prop.line)}</b> <span class="muted">(${esc(a.prop.provider)}${a.prop.game_date !== todayET() ? " · " + esc(a.prop.game_date) : ""})</span>
@@ -389,17 +397,41 @@ function bindAlertActions(root, rerender) {
 }
 
 let astate = "new", awin = 3;
+// combinable filters (kept in localStorage): direction, only players who played every game of the window, season minutes
+const AF_KEY = "nba.alertFilters";
+let af = Object.assign({ dir: "all", full: false, min: 0 }, JSON.parse(localStorage.getItem(AF_KEY) || "{}"));
+let alertsData = null;
+const afPass = (a) => (af.dir === "all" || (af.dir === "up") === (a.rule === "above_avg_streak"))
+  && (!af.full || !((a.details || {}).missed_games || []).length)
+  && (!af.min || (a.mins && a.mins.season >= af.min));
 async function alertsView() {
-  const d = await api(`/api/alerts?status=${astate}&window=${awin}`);
+  alertsData = await api(`/api/alerts?status=${astate}&window=${awin}`);
+  renderAlerts();
+}
+function renderAlerts() {
+  const d = alertsData;
   const wins = [5, 3, 2, 1];
   const chips = [["new", "ახალი"], ["concluded", "დასრულებული"], ["closed", "დახურული"], ["all", "ყველა"]];
+  const dirs = [["all", "ორივე"], ["up", "▲ მაღლა"], ["down", "▼ დაბლა"]];
+  const mins = [[0, "ყველა წუთი"], [20, "20+ წუთი"], [25, "25+ წუთი"]];
+  const shown = d.alerts.filter(afPass);
+  const filtered = af.dir !== "all" || af.full || af.min;
   view.innerHTML = `
     <div class="head"><div><h1>სიგნალები</h1><p class="sub">ბოლო ${awin === 1 ? "თამაში" : awin + " თამაში"} ადრინდელ საშუალოზე მკვეთრად მაღლა ან დაბლა. ★ = ჩემი სია</p></div>
       <div class="toolbar"><div class="chips">${wins.map((n) => `<button class="chip ${n === awin ? "on" : ""}" data-w="${n}">ბოლო ${n}</button>`).join("")}</div>
       <div class="chips">${chips.map(([k, l]) => `<button class="chip ${k === astate ? "on" : ""}" data-s="${k}">${l}</button>`).join("")}</div></div></div>
-    ${d.alerts.length ? `<div class="grid alerts">${d.alerts.map(alertCard).join("")}</div>` : `<div class="card empty">სიგნალი არ არის</div>`}`;
+    <div class="toolbar afilters">
+      <div class="chips">${dirs.map(([k, l]) => `<button class="chip sm ${af.dir === k ? "on" : ""}" data-dir="${k}">${l}</button>`).join("")}</div>
+      <div class="chips"><button class="chip sm ${af.full ? "on" : ""}" data-full title="მხოლოდ ის, ვინც ბოლო ${awin} მატჩიდან არცერთი არ გამოტოვა (OUT-ის გარეშე)">გამოტოვების გარეშე</button></div>
+      <div class="chips" title="სეზონის საშუალო წუთები">${mins.map(([k, l]) => `<button class="chip sm ${af.min === k ? "on" : ""}" data-min="${k}">${l}</button>`).join("")}</div>
+      <span class="muted"><small>${filtered ? `ნაჩვენებია ${shown.length} / ${d.alerts.length}` : `სულ ${d.alerts.length}`}</small></span></div>
+    ${shown.length ? `<div class="grid alerts">${shown.map(alertCard).join("")}</div>` : `<div class="card empty">${d.alerts.length ? "ამ ფილტრებით სიგნალი არ არის" : "სიგნალი არ არის"}</div>`}`;
+  const setF = (k, v) => { af[k] = v; localStorage.setItem(AF_KEY, JSON.stringify(af)); renderAlerts(); };
   view.querySelectorAll("[data-s]").forEach((b) => (b.onclick = () => { astate = b.dataset.s; alertsView(); }));
   view.querySelectorAll("[data-w]").forEach((b) => (b.onclick = () => { awin = +b.dataset.w; alertsView(); }));
+  view.querySelectorAll("[data-dir]").forEach((b) => (b.onclick = () => setF("dir", b.dataset.dir)));
+  view.querySelectorAll("[data-full]").forEach((b) => (b.onclick = () => setF("full", !af.full)));
+  view.querySelectorAll("[data-min]").forEach((b) => (b.onclick = () => setF("min", +b.dataset.min)));
   bindAlertActions(view, alertsView);
   view.querySelectorAll("[data-player]").forEach((b) => (b.onclick = () => openPlayer(b.dataset.player)));
 }
