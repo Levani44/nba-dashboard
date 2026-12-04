@@ -247,3 +247,8 @@ details:not([open]) > summary::after { content: "▸"; }
 .watch .brain .src { font-size: 12px; margin: 4px 0; }
 .watch .brain .src a { color: var(--accent, #6e8efb); }
 .brainuse { margin: 0 0 8px; }
+
+/* availability (games played / team games) */
+.pill.avail { font-size: 11px; padding: 1px 7px; margin-left: 4px; }
+.few { color: var(--warn); font-weight: 600; margin-left: 4px; }
+.av-good { color: var(--good); } .av-warn { color: var(--warn); } .av-bad { color: var(--bad); }
