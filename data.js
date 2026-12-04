@@ -73,7 +73,7 @@ const altLines = () => cached("altlines", async () => {
   const out = {};
   for (const r of await sb("player_prop_lines", {
     select: "game_date,player_id,stat,line,over_odds,under_odds,provider,fetched_at",
-    game_date: `gte.${todayET()}`, source: "eq.oddsapi", order: "provider.asc",
+    game_date: `gte.${todayET()}`, source: "neq.espn", order: "provider.asc",
   })) if (r.player_id) (((out[r.player_id] ||= {})[r.stat] ||= {})[r.game_date] ||= []).push(r);
   return out;
 }).catch(() => ({}));
