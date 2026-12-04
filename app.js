@@ -21,6 +21,7 @@ const AGENT_KA = {
 };
 const fmtDate = (s) => { if (!s) return "–"; const d = new Date(s); return d.toLocaleString("ka-GE", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" }); };
 const fmtDay = (s) => new Date(s + "T12:00:00").toLocaleDateString("ka-GE", { weekday: "short", month: "long", day: "numeric" });
+const sigDate = (s) => { if (!s) return "–"; const d = new Date(s); return d.toLocaleDateString("ka-GE", { day: "numeric", month: "short" }); };
 const pill = (txt, cls) => `<span class="pill ${cls}">${esc(txt)}</span>`;
 /* recent average compared with the market line */
 const vsLine = (avg, line) => {
@@ -207,7 +208,7 @@ async function openPlayer(id) {
       <div><h1>${esc(p.full_name)} <button class="star ${d.watch ? "on" : ""}" id="pstar" title="ჩემს სიაში">★</button></h1>
       <div class="muted">${teamTag(p.team)} · ${esc(p.position || "")} ${p.jersey ? "· #" + esc(p.jersey) : ""}</div>
       ${inj ? `<div class="mt">${pill("🩹 " + inj.status, "bad")} <span class="muted">${esc(inj.short_comment || "")}</span></div>` : ""}</div></div>
-    <div class="statline">${[["GP", a.gp], ["PTS", num(a.points)], ["MIN", num(a.minutes)], ["REB", num(a.rebounds)], ["AST", num(a.assists)], ["STL", num(a.steals)], ["BLK", num(a.blocks)], ["3PM", num(a.fg3m)], ["FG%", num(a.fg_pct)], ["3P%", num(a.fg3_pct)]]
+    <div class="statline">${[["თამაში", d.team_gp ? `${a.gp ?? 0}/${d.team_gp}` : a.gp], ["PTS", num(a.points)], ["MIN", num(a.minutes)], ["REB", num(a.rebounds)], ["AST", num(a.assists)], ["STL", num(a.steals)], ["BLK", num(a.blocks)], ["3PM", num(a.fg3m)], ["FG%", num(a.fg_pct)], ["3P%", num(a.fg3_pct)]]
       .map(([l, v]) => `<div><b>${v ?? "–"}</b><small>${l}</small></div>`).join("")}</div>
     ${d.lines.length ? `<h2>ბაზრის ხაზები <small class="muted" style="font-weight:400">${esc(d.lines[0].provider)} · ${esc(d.lines[0].game_date)}</small></h2><div class="table-wrap mb"><table>
       <thead><tr><th>სტატისტიკა</th><th class="num">ხაზი</th><th class="num">ბოლო 5-ის საშუალო</th><th class="num">სეზონის საშუალო</th><th></th></tr></thead>
@@ -394,7 +395,7 @@ function alertCard(a) {
   const v = VERDICT[a.verdict], s = STATUS[a.status] || [a.status, "mute"];
   return `<div class="card alert">
     <div class="top"><div class="who">${a.headshot ? `<img class="avatar" src="${esc(a.headshot)}" alt="" loading="lazy">` : ""}
-      <div><b class="click" data-player="${esc(a.player_id)}" style="cursor:pointer">${esc(a.name || det.player_name)}</b>${a.watch ? ' <span class="star on">★</span>' : ""}<small>${esc(a.team || "")} · ${esc(STAT_KA[a.stat] || a.stat)}</small></div></div>
+      <div><b class="click" data-player="${esc(a.player_id)}" style="cursor:pointer">${esc(a.name || det.player_name)}</b>${a.watch ? ' <span class="star on">★</span>' : ""}<small>${esc(a.team || "")} · ${esc(STAT_KA[a.stat] || a.stat)} · <span title="სიგნალი პირველად გამოჩნდა">📅 ${esc(sigDate(a.created_at))}-დან</span>${a.mins?.gp != null && a.team_gp ? ` · <span title="ითამაშა / გუნდის თამაშები ამ სეზონში">${a.mins.gp}/${a.team_gp} თამაში</span>` : ""}</small></div></div>
       <div style="text-align:right">${v ? pill(v[0], v[1]) : pill(s[0], s[1])}</div></div>
     <div class="change"><span class="pill ${up ? "good" : "bad"}">${up ? "▲ მატება" : "▼ კლება"}</span>
       <span class="muted" title="საშუალო ბოლო ${a.window_games || 3} თამაშამდე"><small>საშუალო</small> ${num(a.season_avg)}${a.stat !== "minutes" && det.minutes_baseline != null ? ` <small class="minl">${num(det.minutes_baseline, 0)}min</small>` : ""}</span><span class="arrow">→</span><b><small class="muted" title="ბოლო ${a.window_games || 3} თამაში, ძველიდან ახლისკენ" style="font-size:12px;font-weight:400">ბოლო ${a.window_games || 3}:</small> ${slotsHtml(det, a, a.stat === "minutes")}</b></div>
@@ -417,7 +418,13 @@ function alertCard(a) {
 function bindAlertActions(root, rerender) {
   root.querySelectorAll("[data-status]").forEach((b) => (b.onclick = async () => {
     if (!(await requireAuth())) return;
-    try { await window.NBA.setAlertStatus(+b.dataset.alert, b.dataset.status); toast("სტატუსი შეიცვალა"); rerender(); }
+    try {
+      await window.NBA.setAlertStatus(+b.dataset.alert, b.dataset.status);
+      // "კვლევა" = the watch brain researches it: mark the signal for observation too
+      if (b.dataset.status === "investigating") { await window.NBA.trackSignal(+b.dataset.alert, true, null); toast("🔬 კვლევაზე გადავიდა: ჩანს „დაკვირვებაში“, ანალიზი 15:00-ზე"); }
+      else toast("სტატუსი შეიცვალა");
+      rerender();
+    }
     catch (e) { toast("შეცდომა: " + e.message); }
   }));
   root.querySelectorAll("form.cform").forEach((f) => (f.onsubmit = async (e) => {
@@ -454,7 +461,7 @@ async function alertsView() {
 function renderAlerts() {
   const d = alertsData;
   const wins = [5, 3, 2, 1];
-  const chips = [["new", "ახალი"], ["concluded", "დასრულებული"], ["closed", "დახურული"], ["all", "ყველა"]];
+  const chips = [["new", "ახალი"], ["investigating", "კვლევაშია"], ["concluded", "დასრულებული"], ["closed", "დახურული"], ["all", "ყველა"]];
   const dirs = [["all", "ორივე"], ["up", "▲ მაღლა"], ["down", "▼ დაბლა"]];
   const mins = [[0, "ყველა წუთი"], [20, "20+ წუთი"], [25, "25+ წუთი"]];
   const shown = d.alerts.filter(afPass);

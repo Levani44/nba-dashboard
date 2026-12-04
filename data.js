@@ -56,6 +56,8 @@ const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
 
 const teams = () => cached("teams", async () => byId(await sb("teams", { select: "id,abbreviation,display_name,logo_url" })), 3600000);
 const players = () => cached("players", async () => byId(await sb("players", { select: "id,full_name,team_id,position,jersey,headshot_url" })), 600000);
+/* final games each team has played this season: {team_id: n} (Levan: "18/22" = player's games / team's games) */
+const teamGP = async () => { const c = {}; for (const g of await games()) if (g.is_final) { c[g.home_team_id] = (c[g.home_team_id] || 0) + 1; c[g.away_team_id] = (c[g.away_team_id] || 0) + 1; } return c; };
 const games = () => cached("games", async () => (await sb("games", { select: "*", order: "game_date.asc" })).map((g) => ({ ...g, et_date: etDate(g.game_date) })));
 const stats = () => cached("stats", () => sb("player_game_stats", {
   select: "game_id,player_id,team_id,starter,did_not_play,dnp_reason,minutes,points,rebounds,assists,steals,blocks,turnovers,fgm,fga,fg3m,fg3a,ftm,fta,plus_minus",
@@ -212,7 +214,8 @@ async function apiPlayer(id) {
   const alt = await altLines();
   const lines = Object.values((await nextLines())[id] || {}).sort((a, b) => statRank(a.stat) - statRank(b.stat))
     .map((r) => ({ ...r, last5: lastAvg(r.stat), season: avg?.[r.stat] ?? null, alt: altFor(alt, r) }));
-  return { player: { ...pl, team: t[pl.team_id] || {} }, avg, lines, log, injuries: inj,
+  const tgp = await teamGP();
+  return { player: { ...pl, team: t[pl.team_id] || {} }, avg, lines, log, injuries: inj, team_gp: tgp[pl.team_id] || null,
     alerts: (await decorateAlerts(alerts)).sort(alertOrder), watch: w.has(id) };
 }
 
@@ -349,7 +352,7 @@ async function modelInfo(pids) {
 const otGames = async () => Object.fromEntries((await games()).filter((g) => g.periods > 4).map((g) => [g.id, g.periods]));
 
 async function decorateAlerts(rows) {
-  const [p, t, w, lines, tr, alt, mdl, ot] = await Promise.all([players(), teams(), watchSet(), nextLines(), trackedMap(), altLines(), modelInfo(rows.map((a) => a.player_id)), otGames()]);
+  const [p, t, w, lines, tr, alt, mdl, ot, tgp] = await Promise.all([players(), teams(), watchSet(), nextLines(), trackedMap(), altLines(), modelInfo(rows.map((a) => a.player_id)), otGames(), teamGP()]);
   const ids = rows.map((a) => a.id);
   const [comments, why, aft, mins] = await Promise.all([
     ids.length ? sb("alert_comments", { select: "*", alert_id: `in.(${ids.join(",")})`, order: "created_at.asc" }) : [],
@@ -364,13 +367,16 @@ async function decorateAlerts(rows) {
     return { ...a, name: pl.full_name || det.player_name, team: t[det.team_id || pl.team_id]?.abbreviation,
       headshot: pl.headshot_url, priority: det.priority, watch: w.has(a.player_id), comments: byAlert[a.id] || [],
       prop: lines[a.player_id]?.[a.stat] || null, alt: lines[a.player_id]?.[a.stat] ? altFor(alt, lines[a.player_id][a.stat]) : altNext(alt, a.player_id, a.stat), noLine: why[a.player_id] || null, after: aft[a.id] || null,
-      model: mdl[a.player_id]?.[a.stat] || null, ot, tracked: !!tr[a.id]?.active, everTracked: !!tr[a.id], mins: mins[a.player_id] || null };
+      model: mdl[a.player_id]?.[a.stat] || null, ot, tracked: !!tr[a.id]?.active, everTracked: !!tr[a.id], mins: mins[a.player_id] || null,
+      team_gp: tgp[pl.team_id || det.team_id] || null };
   });
 }
 
 async function apiAlerts(q) {
   const params = { select: "*", order: "created_at.desc" };
-  if (q.status && q.status !== "all") params.status = `eq.${q.status}`;
+  /* "ახალი" also keeps signals sent to research, so a pressed button never makes a signal vanish */
+  if (q.status === "new") params.status = "in.(new,investigating)";
+  else if (q.status && q.status !== "all") params.status = `eq.${q.status}`;
   params.window_games = `eq.${+q.window || 3}`;
   const rows = await decorateAlerts(await sb("alerts", params));
   rows.sort(alertOrder);
