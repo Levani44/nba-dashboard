@@ -527,7 +527,7 @@ function watchCard(t) {
   const lineNow = f.next_line || (a.prop ? { line: a.prop.line, date: a.prop.game_date } : null);
   return `<div class="card alert watch">
     <div class="top"><div class="who">${a.headshot ? `<img class="avatar" src="${esc(a.headshot)}" alt="" loading="lazy">` : ""}
-      <div><b class="click" data-player="${esc(t.player_id)}" style="cursor:pointer">${esc(a.name || det.player_name || t.player_id)}</b><small>${esc(a.team || "")} · ${esc(STAT_KA[t.stat] || t.stat)} · მონიშნა ${esc(t.added_by || "")} ${fmtDate(t.created_at)}</small></div></div>
+      <div><b class="click" data-player="${esc(t.player_id)}" style="cursor:pointer">${esc(a.name || det.player_name || t.player_id)}</b><small>${esc(a.team || "")} · ${esc(STAT_KA[t.stat] || t.stat)} · <span title="სიგნალი პირველად გამოჩნდა">📅 სიგნალი ${esc(sigDate(a.created_at))}${a.created_at ? ` (${Math.max(0, Math.floor((Date.now() - new Date(a.created_at)) / 864e5))} დღის წინ)` : ""}</span> · მონიშნა ${esc(t.added_by || "")} ${fmtDate(t.created_at)}</small></div></div>
       <div style="text-align:right">${pill(st[0], st[1])}</div></div>
     <div class="change"><span class="pill ${up ? "good" : "bad"}">${up ? "▲ მატება" : "▼ კლება"}</span>
       <span class="muted"><small>საშუალო</small> ${num(t.baseline)}${!isMin && (det.minutes_baseline ?? f.minutes_baseline) != null ? ` <small class="minl">${num(det.minutes_baseline ?? f.minutes_baseline, 0)}min</small>` : ""}</span><span class="arrow">→</span><b><small class="muted" style="font-size:12px;font-weight:400">სიგნალი (ბოლო ${t.window_games || 3}):</small> ${slotsHtml(det, a, isMin) || (t.signal_values || []).map((v) => num(v, 0)).join(" · ")}</b></div>
