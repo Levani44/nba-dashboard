@@ -538,6 +538,7 @@ const STRAT = {
   reversion: ["საშუალოსკენ დაბრუნება", "სტაბილური მოთამაშე ბოლო 3 თამაშში საშუალოს ცდება → ფსონი საშუალოსკენ. ტვინი ჯერ მიზეზს ეძებს: წუთები, სასტარტო/სკამი, ტრავმა, გამოტოვებული თამაში, თანაგუნდელი, ტრეიდი. მიზეზის შემთხვევაში ფსონი არ იდება."],
   momentum: ["ფორმის გაგრძელება", "იგივე სერიები, მაგრამ მხოლოდ როცა წუთები ან როლი ნამდვილად შეიცვალა → ფსონი, რომ ახალი დონე გაგრძელდება."],
   value: ["მოდელის ფასი", "ყველა ხაზი: წუთში საშუალო × მოსალოდნელი წუთები. დღეში 10 ყველაზე დიდი განსხვავება ბაზართან."],
+  fibonacci: ["ფიბონაჩის დონეები", "ტრეიდინგის ფიბონაჩის დონეები მოთამაშის ბოლო 12 ნათამაშებ მატჩზე: მინიმუმი–მაქსიმუმი → 0.382–0.618 „ოქროს ზონა“. ხაზი ზონის ქვემოთაა → „მეტი“, ზემოთაა → „ნაკლები“, ზონაშია → ფსონი არ იდება. მოდელის ფილტრი არ აქვს: ვამოწმებთ თვითონ იდეას."],
   control: ["საკონტროლო", "ყველა ქულის „ნაკლები“, მოდელის გარეშე. აჩვენებს, რამდენს აგებს ბრმა ფსონი (ბაზრის საკომისიო)."],
 };
 const SIDE_KA = { over: "მეტი", under: "ნაკლები" };
@@ -561,7 +562,7 @@ function stratStats(rows) {
 function plChart(by, names) {
   const days = [...new Set(Object.values(by).flat().filter((r) => r.placed && r.result && r.result !== "void").map((r) => r.game_date))].sort();
   if (days.length < 2) return "";
-  const colors = { reversion: "var(--accent)", momentum: "#f59e0b", value: "#8b5cf6", control: "var(--muted)" };
+  const colors = { reversion: "var(--accent)", momentum: "#f59e0b", value: "#8b5cf6", fibonacci: "#14b8a6", control: "var(--muted)" };
   const series = names.map((k) => { let c = 0; return [k, days.map((d) => (c += (by[k] || []).filter((r) => r.placed && r.game_date === d).reduce((a, r) => a + Number(r.profit || 0), 0)))]; });
   const all = series.flatMap(([, v]) => v).concat([0]), lo = Math.min(...all), hi = Math.max(...all), W = 640, H = 180, P = 28;
   const x = (i) => P + (i * (W - 2 * P)) / (days.length - 1), y = (v) => H - P - ((v - lo) / (hi - lo || 1)) * (H - 2 * P);
@@ -577,6 +578,14 @@ function plChart(by, names) {
 const betCell = (r) => `${esc(LINE_STAT_KA[r.stat] || r.stat)} <b>${SIDE_KA[r.side]} ${num(r.line)}</b> <small class="muted">${esc(r.odds || "")}</small>`;
 const actCell = (r) => (r.actual == null ? (r.result === "void" ? `<span class="miss">OUT</span>` : `<span class="muted">–</span>`) : `<b>${num(r.actual, 0)}</b> <small class="minl">${num(r.actual_minutes, 0)}min</small>`);
 const whyCell = (r) => (r.skip_reasons || []).map((x) => esc(x.text)).join("; ") || esc(r.details?.why || "");
+/* Fibonacci card: hit % per stat (points first) and per side */
+function fibByStat(rows) {
+  const part = (label, rs) => { const s = stratStats(rs).placed; return s.n ? `${esc(label)} <b>${s.won}–${s.lost}</b> ${pct(s.hit, 0)}` : ""; };
+  const st = ["points", "rebounds", "fg3m", "blocks"].map((k) => part(LINE_STAT_KA[k] || k, rows.filter((r) => r.stat === k))).filter(Boolean);
+  const sd = ["over", "under"].map((k) => part(SIDE_KA[k], rows.filter((r) => r.side === k))).filter(Boolean);
+  return `<p class="muted" style="margin:10px 0 0;font-size:12.5px">${st.join(" · ")}<br>${sd.join(" · ")}</p>`;
+}
+const fibCell = (r) => { const d = r.details || {}; return `${esc(d.why || "")}${d.values ? `<br><span style="font-size:11.5px">${d.values.map((v, i) => `${num(v, 0)}<small class="minl">${num(d.minutes?.[i], 0)}min</small>`).join(" ")}</span>` : ""}`; };
 let smode = "live", sfilter = "all";
 async function strategiesView() {
   const d = await api(`/api/strategies?mode=${smode}`);
@@ -595,6 +604,7 @@ async function strategiesView() {
       </div>
       <div style="height:5px;border-radius:3px;background:var(--line, #8883);margin-top:10px"><div style="height:5px;border-radius:3px;width:${prog}%;background:var(--accent)"></div></div>
       ${k === "reversion" && (f.n || f.open) ? `<p style="margin:10px 0 0;font-size:13px">🧠 ტვინმა გაფილტრა <b>${f.n + f.open}</b> შემთხვევა. ${f.n ? `ფსონი რომ დაგვედო: ${f.won}–${f.lost}, ${pct(f.hit)}, <b class="${sclass(f.pl)}">${units(f.pl)}</b> ერთ. ${f.pl < 0 ? "→ ფილტრი გვიცავს ✓" : f.pl > 0 ? "→ ფილტრი ზედმეტად მკაცრია" : ""}` : "შედეგი ჯერ არ არის."}</p>` : ""}
+      ${k === "fibonacci" && p.n ? fibByStat(by[k]) : ""}
     </div>`;
   };
   const open = d.bets.filter((r) => r.placed && !r.result && r.strategy !== "control").sort((a, b) => names.indexOf(a.strategy) - names.indexOf(b.strategy) || (b.edge || 0) - (a.edge || 0));
@@ -607,10 +617,10 @@ async function strategiesView() {
     <div class="grid cols-2 mt">${names.map(card).join("")}</div>
     ${plChart(by, names)}
     <div class="card mt"><h2>დღევანდელი ფსონები <small class="muted" style="font-weight:400">${open.length}</small></h2>${open.length ? `<div class="table-wrap"><table><thead><tr><th>მოთამაშე</th><th>სტრატეგია</th><th>ფსონი</th><th class="num">მოლოდინი</th><th class="num">მოდელი</th><th class="num">ბაზარი</th><th class="num">უპირატ.</th><th>რატომ</th></tr></thead><tbody>
-      ${open.map((r) => `<tr class="click" data-player="${esc(r.player_id)}"><td><b>${esc(r.player_name)}</b> <small class="muted">${esc(r.game_date.slice(5))}</small></td><td>${esc(STRAT[r.strategy][0])}</td><td>${betCell(r)}</td><td class="num">${num(r.expected)}</td><td class="num">${pct(r.model_prob, 0)}</td><td class="num">${pct(r.fair_prob, 0)}</td><td class="num up">${pct(r.edge, 1)}</td><td class="muted" style="font-size:12.5px">${r.strategy === "reversion" ? `საშუალო ${num(r.details?.baseline)} → ბოლო: ${(r.details?.values || []).map((v) => num(v, 0)).join(" · ")}` : whyCell(r)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">${smode === "live" ? "დღეს ღია ფსონი არ არის. ახლები 15:00-ზე ჩნდება." : "ღია ფსონი არ არის"}</div>`}</div>
+      ${open.map((r) => `<tr class="click" data-player="${esc(r.player_id)}"><td><b>${esc(r.player_name)}</b> <small class="muted">${esc(r.game_date.slice(5))}</small></td><td>${esc((STRAT[r.strategy]?.[0] || r.strategy))}</td><td>${betCell(r)}</td><td class="num">${num(r.expected)}</td><td class="num">${pct(r.model_prob, 0)}</td><td class="num">${pct(r.fair_prob, 0)}</td><td class="num up">${pct(r.edge, 1)}</td><td class="muted" style="font-size:12.5px">${r.strategy === "reversion" ? `საშუალო ${num(r.details?.baseline)} → ბოლო: ${(r.details?.values || []).map((v) => num(v, 0)).join(" · ")}` : r.strategy === "fibonacci" ? fibCell(r) : whyCell(r)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">${smode === "live" ? "დღეს ღია ფსონი არ არის. ახლები 15:00-ზე ჩნდება." : "ღია ფსონი არ არის"}</div>`}</div>
     <div class="card mt"><div class="toolbar" style="justify-content:space-between"><h2 style="margin:0">დახურული ფსონები</h2><div class="chips">${[["all", "ყველა"], ...names.filter((k) => k !== "control").map((k) => [k, STRAT[k][0]]), ["filtered", "🧠 გაფილტრული"]].map(([k, l]) => `<button class="chip sm ${k === sfilter ? "on" : ""}" data-f="${k}">${esc(l)}</button>`).join("")}</div></div>
       ${settled.length ? `<div class="table-wrap mt"><table><thead><tr><th>თარიღი</th><th>მოთამაშე</th><th>სტრატეგია</th><th>ფსონი</th><th class="num">შედეგი</th><th></th><th class="num">ერთ.</th><th>${sfilter === "filtered" ? "რატომ გაიფილტრა" : "დეტალი"}</th></tr></thead><tbody>
-      ${settled.map((r) => `<tr class="click" data-player="${esc(r.player_id)}"><td class="muted">${esc(r.game_date.slice(5))}</td><td><b>${esc(r.player_name)}</b></td><td>${esc(STRAT[r.strategy][0])}</td><td>${betCell(r)}</td><td class="num">${actCell(r)}</td><td>${pill(...RES[r.result])}</td><td class="num ${sclass(r.profit)}">${r.placed ? units(r.profit) : `<span class="muted">(${units(r.profit)})</span>`}</td><td class="muted" style="font-size:12.5px">${whyCell(r) || (r.details?.baseline != null ? `საშუალო ${num(r.details.baseline)}` : "")}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">ჯერ არაფერია დახურული</div>`}</div>`;
+      ${settled.map((r) => `<tr class="click" data-player="${esc(r.player_id)}"><td class="muted">${esc(r.game_date.slice(5))}</td><td><b>${esc(r.player_name)}</b></td><td>${esc((STRAT[r.strategy]?.[0] || r.strategy))}</td><td>${betCell(r)}</td><td class="num">${actCell(r)}</td><td>${pill(...RES[r.result])}</td><td class="num ${sclass(r.profit)}">${r.placed ? units(r.profit) : `<span class="muted">(${units(r.profit)})</span>`}</td><td class="muted" style="font-size:12.5px">${whyCell(r) || (r.details?.baseline != null ? `საშუალო ${num(r.details.baseline)}` : "")}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">ჯერ არაფერია დახურული</div>`}</div>`;
   view.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { smode = b.dataset.m; strategiesView(); }));
   view.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { sfilter = b.dataset.f; strategiesView(); }));
   view.querySelectorAll("tr[data-player]").forEach((tr) => (tr.onclick = () => openPlayer(tr.dataset.player)));
