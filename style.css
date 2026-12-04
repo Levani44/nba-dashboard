@@ -234,3 +234,16 @@ details:not([open]) > summary::after { content: "▸"; }
 .pline { font-size: 11px; white-space: nowrap; }
 .alert .mline.model { border-left: 3px solid var(--accent, #6e8efb); }
 .alert .mline.model.bet { border-left-color: var(--warn, #d08a00); }
+
+/* watch brain analysis */
+.watch .brain { margin-top: 10px; padding: 8px 12px; border-radius: 10px; background: var(--panel-2); border-left: 3px solid var(--accent, #6e8efb); font-size: 13px; }
+.watch .brain h3 { margin: 0 0 6px; }
+.watch .brain p { margin: 4px 0; }
+.watch .brain .chgs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
+.watch .brain .chg { font-size: 12px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line, #3334); }
+.watch .brain .outlook { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.watch .brain .wf { margin: 4px 0; padding-left: 4px; list-style: none; }
+.watch .brain .cc { background: var(--warn-soft); padding: 4px 8px; border-radius: 6px; }
+.watch .brain .src { font-size: 12px; margin: 4px 0; }
+.watch .brain .src a { color: var(--accent, #6e8efb); }
+.brainuse { margin: 0 0 8px; }

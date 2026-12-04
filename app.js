@@ -486,6 +486,32 @@ const OBS_ICON = { game: "🏀", missed: "🚫", status: "📌", line_move: "�
 const VS_SIGNAL = { cont: ["გრძელდება", "bad"], normal: ["ნორმა", "mute"], opposite: ["პირიქით", "good"] };
 const shortDay = (s) => (s || "").slice(5, 10).replace("-", "/");
 const obsLine = (o) => `<div class="obs ${o.notable ? "nb" : ""}"><span class="ic">${OBS_ICON[o.kind] || "•"}</span><span><small class="muted">${esc(shortDay(o.obs_date))}</small> ${esc(o.text_ka)}</span></div>`;
+/* watch brain: Python-detected changes + Claude's cause / outlook (agents/watch_brain.py) */
+const DUR = { temporary: ["დროებითი", "warn"], lasting: ["მუდმივი", "info"], unclear: ["გაურკვეველი", "mute"] };
+const CONF = { low: "დაბალი", medium: "საშუალო", high: "მაღალი" };
+const fmtTok = (n) => (n >= 1e6 ? (n / 1e6).toFixed(1) + "M" : n >= 1e3 ? Math.round(n / 1e3) + "k" : String(n || 0));
+function brainBox(t) {
+  const an = t.analysis, r = an?.result || {}, det = t.detect, ch = (det?.changes?.length ? det.changes : an?.changes) || [];
+  if (!an && !ch.length && !det) return "";
+  const out = an?.outlook === "over" ? pill(`▲ მეტი${an.line != null ? " " + num(an.line) : ""}`, "good")
+    : an?.outlook === "under" ? pill(`▼ ნაკლები${an.line != null ? " " + num(an.line) : ""}`, "bad") : an ? pill("არ ღირს", "mute") : "";
+  const stale = an && det && det.analysis_date > an.analysis_date && det.status !== "skipped";
+  const u = an?.usage;
+  return `<div class="brain"><h3>🧠 ანალიზი${an ? ` <small class="muted">${esc(shortDay(an.analysis_date))}</small>` : ""}</h3>
+    ${ch.length ? `<div class="chgs">${ch.map((c) => `<span class="chg">${esc(c.text_ka)}</span>`).join("")}</div>` : ""}
+    ${an ? `${r.headline ? `<p class="hl"><b>${esc(r.headline)}</b></p>` : ""}
+      ${r.cause ? `<p><span class="muted">რატომ:</span> ${esc(r.cause)}</p>` : ""}
+      <div class="outlook">${DUR[r.duration] ? pill(DUR[r.duration][0], DUR[r.duration][1]) : ""}${out}
+        ${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b> ${esc(STAT_KA[t.stat] || t.stat)}${an.next_game_date ? ` <small class="muted">(${esc(shortDay(an.next_game_date))})</small>` : ""}</span>` : ""}
+        ${an.confidence ? `<span class="muted">საიმედოობა: ${esc(CONF[an.confidence] || an.confidence)}</span>` : ""}</div>
+      ${r.duration_note ? `<p class="muted">${esc(r.duration_note)}</p>` : ""}
+      ${r.strategy ? `<p><span class="muted">სტრატეგია:</span> ${esc(r.strategy)}</p>` : ""}
+      ${r.watch_for?.length ? `<ul class="wf">${r.watch_for.map((w) => `<li>👀 ${esc(w)}</li>`).join("")}</ul>` : ""}
+      ${r.comment_check ? `<p class="cc">📝 ${esc(r.comment_check)}</p>` : ""}
+      ${r.sources?.length ? `<div class="src">${r.sources.slice(0, 6).map((x) => /^https?:\/\//.test(x.url || "") ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || x.url)}</a>` : `<span>${esc(x.title || "")}</span>`).join(" · ")}</div>` : ""}
+      <small class="muted">${u ? `${fmtTok(u.total)} ტოკენი${u.web_searches ? ` · ${u.web_searches} ძებნა` : ""} · ${Math.round((u.seconds || 0) / 60) || "<1"} წუთი` : ""}${stale ? " · ახალი მონაცემი მოვიდა, ანალიზი განახლდება" : ""}</small>`
+    : `<p class="muted">${det?.status === "no_claude" ? "Claude ვერ მოიძებნა ამ კომპიუტერზე, ჩანს მხოლოდ ავტომატური ცვლილებები." : det?.status === "failed" ? "ბოლო ანალიზი ვერ შესრულდა, ხვალ ისევ სცდის." : "ანალიზი შემდეგ 15:00-ის გაშვებაზე გამოჩნდება."}</p>`}</div>`;
+}
 function watchCard(t) {
   const a = t.alert || {}, det = a.details || {}, f = t.follow_up || {}, games = f.games || [];
   const up = t.rule === "above_avg_streak", st = TRACK[t.auto_status] || [t.auto_status, "mute"];
@@ -499,6 +525,7 @@ function watchCard(t) {
     <div class="change"><span class="pill ${up ? "good" : "bad"}">${up ? "▲ მატება" : "▼ კლება"}</span>
       <span class="muted"><small>საშუალო</small> ${num(t.baseline)}${!isMin && (det.minutes_baseline ?? f.minutes_baseline) != null ? ` <small class="minl">${num(det.minutes_baseline ?? f.minutes_baseline, 0)}min</small>` : ""}</span><span class="arrow">→</span><b><small class="muted" style="font-size:12px;font-weight:400">სიგნალი (ბოლო ${t.window_games || 3}):</small> ${slotsHtml(det, a, isMin) || (t.signal_values || []).map((v) => num(v, 0)).join(" · ")}</b></div>
     ${t.note ? `<div class="note">📝 ${esc(t.note)}</div>` : ""}
+    ${brainBox(t)}
     <h3>რა მოხდა სიგნალის შემდეგ</h3>
     ${games.length ? `<div class="table-wrap"><table class="follow"><thead><tr><th>თარიღი</th><th>მეტოქე</th><th class="num">${esc(STAT_KA[t.stat] || t.stat)}</th><th class="num">ბაზრის ხაზი</th><th>ხაზთან</th><th>სიგნალთან</th></tr></thead>
       <tbody>${games.map((g) => `<tr><td>${esc(shortDay(g.date))}</td><td>${g.home ? "" : "@ "}${esc(g.opp)}</td>${g.dnp
@@ -525,6 +552,7 @@ async function watchView() {
   view.innerHTML = `
     <div class="head"><div><h1>დაკვირვება</h1><p class="sub">მონიშნული სიგნალები და რა მოხდა მათ შემდეგ. სისტემა ყოველდღე 15:00-ზე ამოწმებს და თვითონ იწერს შენიშვნებს.</p></div>
       <div class="toolbar"><div class="chips"><button class="chip ${warch ? "" : "on"}" data-arch="0">აქტიური</button><button class="chip ${warch ? "on" : ""}" data-arch="1">არქივი</button></div></div></div>
+    ${!warch && d.brain?.runs ? `<p class="muted brainuse"><small>🧠 Claude-ის ხარჯი: დღეს ${fmtTok(d.brain.tokens_today)} ტოკენი · 30 დღეში ${fmtTok(d.brain.tokens_30d)} (${d.brain.analysed_30d} ანალიზი)</small></p>` : ""}
     ${!warch && d.feed.length ? `<div class="card"><h2>🧠 ტვინის შენიშვნები <small class="muted" style="font-weight:400">ბოლო 7 დღე</small></h2><div class="feed">${d.feed.map(obsLine).join("")}</div></div>` : ""}
     ${d.items.length ? `<div class="grid watchgrid mt">${d.items.map(watchCard).join("")}</div>`
       : `<div class="card empty">${warch ? "არქივი ცარიელია" : "ჯერ არაფერია მონიშნული. გვერდზე „სიგნალები“ დააჭირე ღილაკს „👁 დაკვირვება“ ან დაწერე კომენტარი, და სიგნალი აქ გამოჩნდება."}</div>`}`;

@@ -382,16 +382,27 @@ async function apiWatch(q) {
   const archived = q.archived === "1";
   const rows = await sb("tracked_signals", { select: "*", active: `eq.${!archived}`, order: "created_at.desc" });
   if (!rows.length) return { archived, items: [], feed: archived ? [] : await watchFeed().catch(() => []), players: await players() };
-  const [alerts, obs, feed, p, ot] = await Promise.all([
+  const [alerts, obs, feed, p, ot, an, brainRuns] = await Promise.all([
     sb("alerts", { select: "*", id: `in.(${rows.map((r) => r.alert_id).join(",")})` }).then(decorateAlerts),
     sb("tracked_observations", { select: "*", tracked_id: `in.(${rows.map((r) => r.id).join(",")})`, order: "obs_date.desc,id.desc" }),
     archived ? [] : watchFeed().catch(() => []), players(), otGames(),
+    /* watch brain (agents/watch_brain.py); a missing table must not break the page */
+    sb("tracked_analysis", { select: "*", tracked_id: `in.(${rows.map((r) => r.id).join(",")})`, order: "analysis_date.desc" }).catch(() => []),
+    sb("agent_runs", { select: "started_at,status,details", agent: "eq.watch_brain", started_at: `gte.${daysAgo(30)}`, order: "id.desc" }, { all: false }).catch(() => []),
   ]);
-  const am = byId(alerts), byT = {};
+  const am = byId(alerts), byT = {}, anT = {};
   for (const o of obs) (byT[o.tracked_id] ||= []).push(o);
-  const items = rows.map((r) => ({ ...r, alert: am[r.alert_id] || null, obs: byT[r.id] || [], ot }))
-    .sort((a, b) => (statRank(a.stat) - statRank(b.stat)) || b.created_at.localeCompare(a.created_at));
-  return { archived, items, feed, players: p };
+  for (const x of an) (anT[x.tracked_id] ||= []).push(x);
+  const items = rows.map((r) => {
+    const list = anT[r.id] || [];
+    return { ...r, alert: am[r.alert_id] || null, obs: byT[r.id] || [], ot,
+      analysis: list.find((x) => x.status === "ok") || null, detect: list[0] || null };
+  }).sort((a, b) => (statRank(a.stat) - statRank(b.stat)) || b.created_at.localeCompare(a.created_at));
+  const tok = (rs) => rs.reduce((s, r) => s + (+r.details?.tokens || 0), 0), usd = (rs) => rs.reduce((s, r) => s + (+r.details?.cost_usd || 0), 0);
+  const today = new Date().toISOString().slice(0, 10), todayRuns = brainRuns.filter((r) => (r.started_at || "").slice(0, 10) === today);
+  const brain = { runs: brainRuns.length, last: brainRuns[0] || null, tokens_today: tok(todayRuns), tokens_30d: tok(brainRuns), usd_today: usd(todayRuns), usd_30d: usd(brainRuns),
+    analysed_30d: brainRuns.reduce((s, r) => s + (+r.details?.analysed || 0), 0) };
+  return { archived, items, feed, players: p, brain };
 }
 
 async function apiStrategies(q) {
