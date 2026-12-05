@@ -342,8 +342,9 @@ function missTag(label, date, reason, cls = "") {
 }
 // last-N values with OUT markers, then games missed after the window and his status for the next game
 function slotsHtml(det, a, isMin) {
-  const s = alertSlots(det).map((sl) => sl.miss ? missTag("OUT", sl.miss.date, sl.miss.reason)
-    : num(sl.v, 0) + (!isMin && sl.m != null ? ` <small class="minl">${num(sl.m, 0)}min</small>` : "") + otTag(a?.ot?.[sl.g])).join(" · ");
+  const gn = (sl) => { const n = a?.gno && (a.gno[sl.miss ? sl.miss.game_id : sl.g] || a.gno[sl.d]); return n ? `<small class="gno" title="გუნდის ${n}-ე თამაში">№${n}</small> ` : ""; };
+  const s = alertSlots(det).map((sl) => gn(sl) + (sl.miss ? missTag("OUT", sl.miss.date, sl.miss.reason)
+    : num(sl.v, 0) + (!isMin && sl.m != null ? ` <small class="minl">${num(sl.m, 0)}min</small>` : "") + otTag(a?.ot?.[sl.g]))).join(" · ");
   const af = a && a.after;
   if (!s || !af) return s;
   const parts = [...af.later.map((m) => missTag("OUT", m.date, m.reason)),

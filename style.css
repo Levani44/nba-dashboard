@@ -252,3 +252,4 @@ details:not([open]) > summary::after { content: "▸"; }
 .pill.avail { font-size: 11px; padding: 1px 7px; margin-left: 4px; }
 .few { color: var(--warn); font-weight: 600; margin-left: 4px; }
 .av-good { color: var(--good); } .av-warn { color: var(--warn); } .av-bad { color: var(--bad); }
+.gno { font-size: 10px; font-weight: 400; color: var(--muted, #8b8f98); }
