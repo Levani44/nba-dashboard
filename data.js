@@ -12,7 +12,14 @@ function qs(params) {
   return u.toString();
 }
 
+/* paging needs a unique order, else rows can be skipped or doubled between pages: always end with the primary key */
+const PK = { player_game_stats: ["game_id", "player_id"], daily_reports: ["report_date"], watchlist: ["player_id"] };
+function pkOrder(table, order) {
+  const have = new Set((order || "").split(",").map((o) => o.split(".")[0]));
+  return [order, ...(PK[table] || ["id"]).filter((c) => !have.has(c)).map((c) => c + ".asc")].filter(Boolean).join(",");
+}
 async function sb(table, params = {}, { page = 1000, all = true } = {}) {
+  params = { ...params, order: pkOrder(table, params.order) };
   const out = [];
   for (let off = 0; ; off += page) {
     const r = await fetch(`${CFG.url}/rest/v1/${table}?${qs(params)}`, {
@@ -128,13 +135,18 @@ async function apiOverview() {
     team_id: id, abbr: t[id].abbreviation, name: t[id].display_name, logo: t[id].logo_url, w, l, pct: w + l ? w / (w + l) : 0,
   })).sort((a, b) => b.pct - a.pct || b.w - a.w);
   const today = etDate(new Date().toISOString());
-  const [report, runs, statRows, alertsNew, alertsDone, issues] = await Promise.all([
+  const [report, runs, statRows, alertsNew, alertsDone, issues, integ] = await Promise.all([
     sb("daily_reports", { select: "*", order: "report_date.desc", limit: 1 }, { all: false }),
     sb("agent_runs", { select: "*", order: "id.desc", limit: 60 }, { all: false }),
     sbCount("player_game_stats"), sbCount("alerts", { status: "eq.new", window_games: "eq.3" }),
     sbCount("alerts", { status: "eq.concluded", window_games: "eq.3" }), sbCount("data_issues", { resolved: "eq.false" }),
+    sb("agent_runs", { select: "status,started_at,finished_at,details", agent: "eq.integrity", order: "id.desc", limit: 1 }, { all: false }).catch(() => []),
   ]);
-  const [feed, tracked] = await Promise.all([watchFeed(6, 3).catch(() => []), trackedMap()]);
+  const [feed, tracked, av, avRun] = await Promise.all([watchFeed(6, 3).catch(() => []), trackedMap(), availability(),
+    sb("agent_runs", { select: "finished_at", agent: "eq.availability", status: "eq.ok", order: "id.desc", limit: 1 }, { all: false }).catch(() => [])]);
+  const soon = Date.now() + 36 * 36e5, injuries = { checked: avRun[0]?.finished_at || null, rows: Object.values(av)
+    .filter((r) => +r.usual_minutes >= 20 && new Date(r.game_date) < soon).sort((a, b) => b.miss_prob - a.miss_prob || b.usual_minutes - a.usual_minutes)
+    .map((r) => ({ ...r, name: p[r.player_id]?.full_name || r.player_id, team: t[r.team_id] })) };
   const latest = {};
   for (const r of runs) latest[r.agent] ||= r;
   return {
@@ -144,6 +156,7 @@ async function apiOverview() {
       today_games: gs.filter((g) => g.et_date === today).length,
     },
     watch: { feed, active: Object.values(tracked).filter((r) => r.active).length, players: p },
+    injuries, integrity: integ[0] || null, late: gs.filter((g) => !g.is_final && !/POSTPONED|CANCEL/.test(g.status || "") && Date.now() - new Date(g.game_date) > 4 * 36e5).length,
     report: report[0] || null, agents: Object.values(latest), standings, last_update: runs[0]?.finished_at,
   };
 }
@@ -220,7 +233,8 @@ async function apiPlayer(id) {
     const [my, th] = home ? [g.home_score, g.away_score] : [g.away_score, g.home_score];
     return { ...s, date: g.et_date, tip: g.game_date, opp: t[opp]?.abbreviation, home, periods: g.periods, result: g.is_final ? ((my || 0) > (th || 0) ? "W" : "L") : "", score: `${my}-${th}` };
   }).sort((a, b) => a.date.localeCompare(b.date));
-  const [inj, alerts] = await Promise.all([
+  const [av, inj, alerts] = await Promise.all([
+    availability(),
     sb("injuries", { select: "*", player_id: `eq.${id}`, order: "reported_at.desc", limit: 3 }, { all: false }),
     sb("alerts", { select: "*", player_id: `eq.${id}`, order: "created_at.desc", limit: 10 }, { all: false }),
   ]);
@@ -231,7 +245,7 @@ async function apiPlayer(id) {
   const lines = Object.values((await nextLines())[id] || {}).sort((a, b) => statRank(a.stat) - statRank(b.stat))
     .map((r) => ({ ...r, last5: lastAvg(r.stat), season: avg?.[r.stat] ?? null, alt: altFor(alt, r) }));
   const tgp = await teamGP();
-  return { player: { ...pl, team: t[pl.team_id] || {} }, avg, lines, log, injuries: inj, team_gp: tgp[pl.team_id] || null,
+  return { player: { ...pl, team: t[pl.team_id] || {} }, avg, lines, log, injuries: inj, avail: av[id] || null, team_gp: tgp[pl.team_id] || null,
     alerts: (await decorateAlerts(alerts)).sort(alertOrder), watch: w.has(id) };
 }
 
@@ -244,8 +258,8 @@ const alertOrder = (a, b) => (statRank(a.stat) - statRank(b.stat)) || (b.watch -
 async function noLineReasons(rows, p, lines) {
   const missing = [...new Set(rows.filter((a) => !lines[a.player_id]?.[a.stat]).map((a) => a.player_id))];
   if (!missing.length) return {};
-  const [gs, props, inj] = await Promise.all([
-    games(), propLines().catch(() => []),
+  const [av, gs, props, inj] = await Promise.all([
+    availability(), games(), propLines().catch(() => []),
     sb("injuries", { select: "player_id,status,short_comment,fetched_at", player_id: `in.(${missing.join(",")})`, order: "fetched_at.desc" }).catch(() => []),
   ]);
   const today = todayET(), fresh = Date.now() - 36 * 3600000;
@@ -256,8 +270,7 @@ async function noLineReasons(rows, p, lines) {
   for (const id of missing) {
     const team = p[id]?.team_id, i = latestInj[id];
     if (i && new Date(i.fetched_at) > fresh && /out|doubtful/i.test(i.status || "")) {
-      out[id] = { kind: "injury", text: `ტრავმა (${i.status}), ბაზარი ხაზს არ დებს`, title: i.short_comment || "" };
-      continue;
+      if (av[id]) { out[id] = { kind: "injury", text: `ტრავმა, გამოტოვების შანსი ${av[id].pct}%, ბაზარი ხაზს არ დებს`, title: i.short_comment || "" }; continue; }
     }
     const g = gs.find((x) => !x.is_final && x.et_date >= today && (x.home_team_id === team || x.away_team_id === team));
     if (!g) out[id] = { kind: "nogame", text: "უახლოესი მატჩი არ ჩანს" };
@@ -270,11 +283,17 @@ async function noLineReasons(rows, p, lines) {
 
 /* after the signal window: team games he also missed (max 3 later final games) and his status for the
    team's next game (from the current ESPN injury report). Levan 2026-12-02: show why, also for the next game */
-const WEEKDAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+/* chance of missing the next game (agents/availability.py): {player_id: row}, only games not started */
+const availability = () => cached("availability", async () => {
+  const out = {};
+  for (const r of await sb("player_availability", { select: "*", game_date: `gt.${new Date().toISOString()}`, order: "game_date.asc" }).catch(() => []))
+    if (r.category !== "none") out[r.player_id] ||= { ...r, pct: Math.round(r.miss_prob * 100) };
+  return out;
+});
 async function afterWindow(rows, p) {
   if (!rows.length) return {};
   const pids = [...new Set(rows.map((a) => a.player_id))];
-  const [gs, inj] = await Promise.all([games(),
+  const [gs, av, inj] = await Promise.all([games(), availability(),
     sb("injuries", { select: "player_id,status,short_comment,reported_at,fetched_at", player_id: `in.(${pids.join(",")})`, order: "reported_at.asc" }).catch(() => [])]);
   const gById = Object.fromEntries(gs.map((g) => [g.id, g]));
   const injBy = {};
@@ -291,12 +310,14 @@ async function afterWindow(rows, p) {
     player_id: `in.(${pids.join(",")})`, game_id: `in.(${[...gids].join(",")})` }).catch(() => null) : [];
   const row = {};
   for (const r of st || []) row[`${r.player_id}|${r.game_id}`] = r;
-  const injReason = (pid, day) => {
-    const b = (injBy[pid] || []).filter((i) => (i.reported_at || "").slice(0, 10) <= day);
+  /* only a report filed before tip-off (max 7 days old) can explain a missed game */
+  const injReason = (pid, tip) => {
+    const t1 = +new Date(tip);
+    const b = (injBy[pid] || []).filter((i) => i.reported_at && +new Date(i.reported_at) <= t1 && t1 - new Date(i.reported_at) <= 7 * 864e5);
     const i = b[b.length - 1];
     return i ? (i.short_comment ? `${i.status}: ${i.short_comment}` : i.status) : null;
   };
-  const yday = etDate(new Date(Date.now() - 86400000).toISOString()), fresh = Date.now() - 36 * 3600000, out = {};
+  const out = {};
   for (const a of rows) {
     const team = a.details?.team_id || p[a.player_id]?.team_id, last = gById[a.last_game_id];
     if (!team || !last) continue;
@@ -304,22 +325,10 @@ async function afterWindow(rows, p) {
     if (st) for (const g of later[a.id] || []) {
       const r = row[`${a.player_id}|${g.id}`];
       if (r && !r.did_not_play && (+r.minutes || 0) > 0) continue;
-      res.later.push({ date: g.game_date, reason: r?.dnp_reason || injReason(a.player_id, g.game_date.slice(0, 10)) });
+      res.later.push({ date: g.game_date, reason: r?.dnp_reason || injReason(a.player_id, g.game_date) });
     }
-    // last night's game stays 'next' until the 15:00 run marks it final
-    const ng = gs.find((g) => !g.is_final && g.et_date >= yday && g.game_date > last.game_date && plays(g, team));
-    const cur = (injBy[a.player_id] || []).slice(-1)[0];
-    if (ng && cur && new Date(cur.fetched_at) > fresh) {
-      const c = (cur.short_comment || "").toLowerCase();
-      const day = WEEKDAYS.find((d) => c.includes(d));
-      const ngDay = WEEKDAYS[new Date(ng.et_date + "T12:00:00").getDay()];
-      const saysOut = /ruled out|won't play|will not play|is out|out for|won't be available|will miss|sidelined/.test(c);
-      let kind = null;
-      if (/^out$/i.test(cur.status || "")) kind = "out";
-      else if (saysOut && (!day || day === ngDay)) kind = "out";
-      else if (/day-to-day|questionable|doubtful|probable/i.test(`${cur.status} ${c}`) && !(saysOut && day && day !== ngDay)) kind = "q";
-      if (kind) res.next = { date: ng.et_date, kind, reason: cur.short_comment ? `${cur.status}: ${cur.short_comment}` : cur.status };
-    }
+    const m = av[a.player_id];
+    if (m && m.game_date > last.game_date) res.next = { date: m.game_date, kind: m.pct >= 90 ? "out" : "q", pct: m.pct, cat: m.category, reason: m.reason ? `${m.status}: ${m.reason}` : null };
     if (res.later.length || res.next) out[a.id] = res;
   }
   return out;
@@ -454,7 +463,7 @@ async function apiSystem() {
 }
 
 async function apiPredictions(q) {
-  const [gs, t, p] = await Promise.all([games(), teams(), players()]);
+  const [gs, t, p, av] = await Promise.all([games(), teams(), players(), availability()]);
   const predGames = new Set((await cached("predgames", () => sb("predictions", { select: "game_id", stat: "eq.points" }))).map((r) => r.game_id));
   const dates = [...new Set(gs.filter((g) => predGames.has(g.id)).map((g) => g.et_date))].sort();
   let d = q.date;
@@ -472,7 +481,7 @@ async function apiPredictions(q) {
     for (const g of day) {
       const plist = Object.entries(by[g.id] || {}).map(([pid, st]) => {
         const f = st.minutes || Object.values(st)[0];
-        return { id: pid, name: p[pid]?.full_name, team_id: f.team_id, headshot: p[pid]?.headshot_url, injury: f.features?.injury, stats: st };
+        return { id: pid, name: p[pid]?.full_name, team_id: f.team_id, headshot: p[pid]?.headshot_url, injury: f.features?.injury, avail: av[pid]?.game_id === g.id ? av[pid] : null, started: g.is_final || new Date(g.game_date) < new Date(), stats: st };
       }).sort((a, b) => (+(b.stats.points?.predicted) || 0) - (+(a.stats.points?.predicted) || 0));
       out.push({ game: g, home: t[g.home_team_id], away: t[g.away_team_id], players: plist });
     }
