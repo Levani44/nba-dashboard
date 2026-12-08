@@ -55,18 +55,30 @@ const etDate = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "A
 const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
 
 const teams = () => cached("teams", async () => byId(await sb("teams", { select: "id,abbreviation,display_name,logo_url" })), 3600000);
-const players = () => cached("players", async () => byId(await sb("players", { select: "id,full_name,team_id,position,jersey,headshot_url" })), 600000);
+/* sync indexes for Georgian tip-off times (Levan 2026-12-08: every date in Georgian time, "09.12 04:30") */
+const _pteam = {}, _tip = {}, _gtip = {};
+const players = () => cached("players", async () => { const r = byId(await sb("players", { select: "id,full_name,team_id,position,jersey,headshot_url" }));
+  for (const id in r) _pteam[id] = r[id].team_id; return r; }, 600000);
+/* ISO tip-off of a team's game on a US (ET) date, by team id or player id */
+const tipOf = (team, etD) => (team && etD ? _tip[team + "|" + String(etD).slice(0, 10)] || null : null);
+const tipOfPlayer = (pid, etD) => tipOf(_pteam[pid], etD);
+const tipOfGame = (gid) => _gtip[gid] || null;
 /* final games each team has played this season: {team_id: n} (Levan: "18/22" = player's games / team's games) */
 /* team game number of every final game: {team_id: {game_id|game_date: n}} (Levan 2026-12-05: show "№21 · №22 · №23" on last-N values) */
 const teamGameNo = async () => { const c = {}, o = {};
   for (const g of await games()) if (g.is_final) for (const tm of [g.home_team_id, g.away_team_id]) { const n = (c[tm] = (c[tm] || 0) + 1), m = (o[tm] ||= {}); m[g.id] = n; m[g.game_date] = n; }
   return o; };
 const teamGP = async () => { const c = {}; for (const g of await games()) if (g.is_final) { c[g.home_team_id] = (c[g.home_team_id] || 0) + 1; c[g.away_team_id] = (c[g.away_team_id] || 0) + 1; } return c; };
-const games = () => cached("games", async () => (await sb("games", { select: "*", order: "game_date.asc" })).map((g) => ({ ...g, et_date: etDate(g.game_date) })));
+const games = () => cached("games", async () => (await sb("games", { select: "*", order: "game_date.asc" })).map((g) => {
+  const et = etDate(g.game_date); _tip[g.home_team_id + "|" + et] = _tip[g.away_team_id + "|" + et] = _gtip[g.id] = g.game_date;
+  return { ...g, et_date: et }; }));
 const stats = () => cached("stats", () => sb("player_game_stats", {
   select: "game_id,player_id,team_id,starter,did_not_play,dnp_reason,minutes,points,rebounds,assists,steals,blocks,turnovers,fgm,fga,fg3m,fg3a,ftm,fta,plus_minus",
 }));
 const todayET = () => etDate(new Date().toISOString());
+/* "09.12 04:30" in Georgian time */
+const geTipStr = (iso) => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Tbilisi", day: "2-digit", month: "2-digit",
+  hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(new Date(iso)).map((x) => [x.type, x.value])); return `${p.day}.${p.month} ${p.hour}:${p.minute}`; };
 /* market player prop lines from today on (informational only) */
 const propLines = () => cached("props", () => sb("player_prop_lines", {
   select: "game_id,game_date,player_id,player_name,stat,line,over_odds,under_odds,provider,fetched_at",
@@ -206,7 +218,7 @@ async function apiPlayer(id) {
     const g = gmap[s.game_id], home = s.team_id === g.home_team_id;
     const opp = home ? g.away_team_id : g.home_team_id;
     const [my, th] = home ? [g.home_score, g.away_score] : [g.away_score, g.home_score];
-    return { ...s, date: g.et_date, opp: t[opp]?.abbreviation, home, periods: g.periods, result: g.is_final ? ((my || 0) > (th || 0) ? "W" : "L") : "", score: `${my}-${th}` };
+    return { ...s, date: g.et_date, tip: g.game_date, opp: t[opp]?.abbreviation, home, periods: g.periods, result: g.is_final ? ((my || 0) > (th || 0) ? "W" : "L") : "", score: `${my}-${th}` };
   }).sort((a, b) => a.date.localeCompare(b.date));
   const [inj, alerts] = await Promise.all([
     sb("injuries", { select: "*", player_id: `eq.${id}`, order: "reported_at.desc", limit: 3 }, { all: false }),
@@ -249,7 +261,7 @@ async function noLineReasons(rows, p, lines) {
     }
     const g = gs.find((x) => !x.is_final && x.et_date >= today && (x.home_team_id === team || x.away_team_id === team));
     if (!g) out[id] = { kind: "nogame", text: "უახლოესი მატჩი არ ჩანს" };
-    else if (g.et_date > today) out[id] = { kind: "later", text: `შემდეგი მატჩი ${g.et_date.slice(5).replace("-", "/")}, ხაზი მატჩის დღეს გამოჩნდება` };
+    else if (g.et_date > today) out[id] = { kind: "later", text: `შემდეგი მატჩი ${geTipStr(g.game_date)}, ხაზი მატჩის დღეს გამოჩნდება` };
     else if (gamesWithLines.has(g.id)) out[id] = { kind: "skipped", text: "დღეს თამაშობს, მაგრამ ბუკმეკერმა ამ სტატისტიკაზე ხაზი არ დადო" };
     else out[id] = { kind: "pending", text: "დღეს თამაშობს, ხაზი ჯერ არ დადებულა" };
   }
@@ -392,13 +404,15 @@ async function apiWatch(q) {
   const archived = q.archived === "1";
   const rows = await sb("tracked_signals", { select: "*", active: `eq.${!archived}`, order: "created_at.desc" });
   if (!rows.length) return { archived, items: [], feed: archived ? [] : await watchFeed().catch(() => []), players: await players() };
-  const [alerts, obs, feed, p, ot, an, brainRuns] = await Promise.all([
+  const [alerts, obs, feed, p, ot, an, brainRuns, reqs, props] = await Promise.all([
     sb("alerts", { select: "*", id: `in.(${rows.map((r) => r.alert_id).join(",")})` }).then(decorateAlerts),
     sb("tracked_observations", { select: "*", tracked_id: `in.(${rows.map((r) => r.id).join(",")})`, order: "obs_date.desc,id.desc" }),
     archived ? [] : watchFeed().catch(() => []), players(), otGames(),
     /* watch brain (agents/watch_brain.py); a missing table must not break the page */
     sb("tracked_analysis", { select: "*", tracked_id: `in.(${rows.map((r) => r.id).join(",")})`, order: "analysis_date.desc" }).catch(() => []),
     sb("agent_runs", { select: "started_at,status,details", agent: "eq.watch_brain", started_at: `gte.${daysAgo(30)}`, order: "id.desc" }, { all: false }).catch(() => []),
+    sb("brain_requests", { select: "tracked_id,status,created_at", status: "eq.pending" }).catch(() => []),
+    sb("brain_proposals", { select: "*", status: "eq.ok", proposal_date: `gte.${daysAgo(3)}`, order: "proposal_date.desc,score.desc" }).catch(() => []),
   ]);
   const am = byId(alerts), byT = {}, anT = {};
   for (const o of obs) (byT[o.tracked_id] ||= []).push(o);
@@ -406,13 +420,16 @@ async function apiWatch(q) {
   const items = rows.map((r) => {
     const list = anT[r.id] || [];
     return { ...r, alert: am[r.alert_id] || null, obs: byT[r.id] || [], ot,
-      analysis: list.find((x) => x.status === "ok") || null, detect: list[0] || null };
+      analysis: list.find((x) => x.status === "ok") || null, detect: list[0] || null,
+      deepPending: reqs.some((q) => q.tracked_id === r.id) };
   }).sort((a, b) => (statRank(a.stat) - statRank(b.stat)) || b.created_at.localeCompare(a.created_at));
   const tok = (rs) => rs.reduce((s, r) => s + (+r.details?.tokens || 0), 0), usd = (rs) => rs.reduce((s, r) => s + (+r.details?.cost_usd || 0), 0);
   const today = new Date().toISOString().slice(0, 10), todayRuns = brainRuns.filter((r) => (r.started_at || "").slice(0, 10) === today);
   const brain = { runs: brainRuns.length, last: brainRuns[0] || null, tokens_today: tok(todayRuns), tokens_30d: tok(brainRuns), usd_today: usd(todayRuns), usd_30d: usd(brainRuns),
-    analysed_30d: brainRuns.reduce((s, r) => s + (+r.details?.analysed || 0), 0) };
-  return { archived, items, feed, players: p, brain };
+    analysed_30d: brainRuns.reduce((s, r) => s + (+r.details?.analysed || 0), 0),
+    record: brainRuns.find((r) => r.details?.record && r.details.record.won != null)?.details.record || null };
+  const proposals = props.map((x) => ({ ...x, name: p[x.player_id]?.full_name || x.player_id, headshot: p[x.player_id]?.headshot_url }));
+  return { archived, items, feed, players: p, brain, proposals };
 }
 
 async function apiStrategies(q) {
@@ -529,6 +546,7 @@ async function nbaApi(path) {
   const u = new URL(path, "http://local");
   const q = Object.fromEntries(u.searchParams);
   const p = u.pathname;
+  await Promise.all([games(), players()]);   // fills the Georgian tip-off indexes used while rendering
   if (p === "/api/overview") return apiOverview();
   if (p === "/api/games") return apiGames(q);
   if (p.startsWith("/api/game/")) return apiGame(p.split("/").pop());
@@ -544,4 +562,9 @@ async function nbaApi(path) {
   throw new Error("unknown " + p);
 }
 
-window.NBA = { api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, clearCache };
+/* "🔬 ღრმა ანალიზი" button: queued, done by the PC at the next prop refresh (every 2h 17:00-01:00) or 15:00 run */
+async function brainRequest(trackedId) {
+  const a = getAuth();
+  await rpc("dash_brain_request", { p_code: a.code, p_tracked_id: trackedId, p_by: a.name });
+}
+window.NBA = { tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
