@@ -499,21 +499,18 @@ async function apiPredictions(q) {
 }
 
 async function apiLines(q) {
-  const [rows, gs, t, p, st, alt] = await Promise.all([propLines(), games(), teams(), players(), stats(), altLines()]);
+  const [rows, gs, t, p, played, alt] = await Promise.all([propLines(), games(), teams(), players(), playedGames().catch(() => ({})), altLines()]);
+  const now = Date.now();
   const dates = [...new Set(rows.map((r) => r.game_date))].sort();
   const date = q.date && dates.includes(q.date) ? q.date : dates[0] || null;
   const gmap = byId(gs);
-  const played = {};
-  for (const s of st) if (!s.did_not_play && +s.minutes > 0 && gmap[s.game_id]) (played[s.player_id] ||= []).push(s);
-  const last5 = (pid, stat) => {
-    const l = (played[pid] || []).slice().sort((a, b) => gmap[a.game_id].game_date.localeCompare(gmap[b.game_id].game_date)).slice(-5);
-    return l.length ? l.reduce((sum, s) => sum + (Number(s[stat]) || 0), 0) / l.length : null;
-  };
   const byGame = {};
   for (const r of rows.filter((x) => x.game_date === date)) {
     const pid = r.player_id || r.player_name;
     const pl = ((byGame[r.game_id || ""] ||= {})[pid] ||= { id: r.player_id, name: r.player_name, team_id: p[r.player_id]?.team_id, stats: {} });
-    pl.stats[r.stat] = { ...r, last5: r.player_id ? last5(r.player_id, r.stat) : null, alt: altFor(alt, r) };
+    const recent = recentPlayedBefore(played[r.player_id], gmap[r.game_id], now);
+    const last5 = recent.length ? recent.reduce((sum, s) => sum + (Number(s[r.stat]) || 0), 0) / recent.length : null;
+    pl.stats[r.stat] = { ...r, last5, alt: altFor(alt, r) };
   }
   const order = (pl) => Number(pl.stats.points?.line ?? -1);
   const out = Object.entries(byGame).map(([gid, gplayers]) => {
@@ -529,7 +526,7 @@ async function apiLines(q) {
   const items = [];
   for (const G of out) for (const pl of G.players) for (const [stat, r] of Object.entries(pl.stats))
     items.push({ id: pl.id, name: pl.name, team_id: pl.team_id, game: G.game, stat, line: r, alt: r.alt, pred: G.game ? pm[`${G.game.id}|${pl.id}|${stat}`] || null : null });
-  const picks = await interestingPicks(items).catch((e) => { console.warn("picks", e); return []; });
+  const picks = await interestingPicks(items, now, played).catch((e) => { console.warn("picks", e); return []; });
   const dayStats = STAT_ORDER.filter((s) => rows.some((r) => r.game_date === date && r.stat === s));
   const fetched = rows.reduce((m, r) => (r.fetched_at > m ? r.fetched_at : m), "");
   return { date, dates, today: todayET(), games: out, stats: dayStats, fetched, picks, teams: t,
@@ -547,14 +544,25 @@ const activeSignals = () => cached("activesig", async () => {
     ((out[a.player_id] ||= {})[a.stat] ||= a);
   return out;
 }, 60000).catch(() => ({}));
-/* each player's last 5 played games, oldest first: {player_id: [{v: stat row, min}]} */
-const last5Games = () => cached("last5", async () => {
+/* Keep the full played history: the five must be selected after the per-game cutoff. */
+const gameTipMs = (game) => typeof game?.game_date === "string" && game.game_date.includes("T") ? Date.parse(game.game_date) : NaN;
+const playedGames = () => cached("playedGames", async () => {
   const [st, gs] = await Promise.all([stats(), games()]);
-  const gd = Object.fromEntries(gs.map((g) => [g.id, g.game_date])), by = {};
-  for (const s of st) if (!s.did_not_play && +s.minutes > 0 && gd[s.game_id]) (by[s.player_id] ||= []).push({ ...s, game_date: gd[s.game_id] });
-  for (const k in by) by[k] = by[k].sort((a, b) => a.game_date.localeCompare(b.game_date)).slice(-5);
-  return by;
+  const byGame = byId(gs), byPlayer = {};
+  for (const s of st) {
+    const g = byGame[s.game_id], tip = gameTipMs(g);
+    if (g?.is_final && Number.isFinite(tip) && !s.did_not_play && +s.minutes > 0)
+      (byPlayer[s.player_id] ||= []).push({ ...s, game_date: g.game_date, tip });
+  }
+  for (const list of Object.values(byPlayer)) list.sort((a, b) => a.tip - b.tip);
+  return byPlayer;
 });
+function recentPlayedBefore(history, game, now) {
+  const cutoff = Math.min(gameTipMs(game), now);
+  if (!Number.isFinite(cutoff) || !history) return [];
+  return history.filter((s) => s.game_id !== game.id && s.tip < cutoff).slice(-5);
+}
+const upcomingPick = (game, now) => !game?.is_final && gameTipMs(game) > now;
 /* latest injury-report row per player */
 async function latestInjuries(pids) {
   if (!pids.length) return {};
@@ -565,19 +573,28 @@ async function latestInjuries(pids) {
   return out;
 }
 /* items: [{id, name, team_id, game, stat, line (DraftKings row or null), alt: [other books], pred (prediction row or null)}] */
-async function interestingPicks(items) {
+async function interestingPicks(items, now = Date.now(), cachedPlayed) {
   items = items.filter((x) => x.id && INTEREST_T[x.stat]);
-  const pids = [...new Set(items.map((x) => x.id))];
-  const [sig, l5, inj, w] = await Promise.all([activeSignals(), last5Games().catch(() => ({})), latestInjuries(pids), watchSet().catch(() => new Set())]);
+  const pids = [...new Set(items.filter((x) => upcomingPick(x.game, now)).map((x) => x.id))];
+  // These are current state only, not snapshots that can be replayed on an old slate.
+  const [played, sig, inj, w] = await Promise.all([
+    cachedPlayed ?? playedGames().catch(() => ({})),
+    pids.length ? activeSignals() : {},
+    pids.length ? latestInjuries(pids) : {},
+    pids.length ? watchSet().catch(() => new Set()) : new Set(),
+  ]);
+  const watchedIds = new Set(Array.from(w, String));
   const out = [];
   for (const x of items) {
-    const i = inj[x.id];
+    const upcoming = upcomingPick(x.game, now);
+    const i = upcoming ? inj[x.id] : null, watching = upcoming && watchedIds.has(String(x.id));
     if (i && /^out$/i.test(i.status || "")) continue;
     const T = INTEREST_T[x.stat], reasons = [];
     let score = 0;
     const lines = [x.line, ...(x.alt || [])].filter((r) => r && r.line != null);
     const line = x.line?.line ?? (lines.length ? lines.map((r) => +r.line).sort((a, b) => a - b)[Math.floor(lines.length / 2)] : null);
-    const games5 = (l5[x.id] || []).map((s) => ({ v: Number(s[x.stat]) || 0, min: Math.round(+s.minutes), date: s.game_date }));
+    const games5 = recentPlayedBefore(played[x.id], x.game, now)
+      .map((s) => ({ v: Number(s[x.stat]) || 0, min: Math.round(+s.minutes), date: s.game_date }));
     const avg5 = games5.length >= 3 ? games5.reduce((a, b) => a + b.v, 0) / games5.length : null;
     const dirs = [];
     if (line != null && x.pred?.predicted != null) {
@@ -595,14 +612,14 @@ async function interestingPicks(items) {
         score += 0.5 * (hi - lo) / T;
       }
     }
-    const s = sig[x.id]?.[x.stat];
+    const s = upcoming ? sig[x.id]?.[x.stat] : null;
     if (s) { const dir = Math.sign(+s.recent_avg - +s.season_avg); reasons.push({ k: "signal", dir, from: s.season_avg, to: s.recent_avg, id: s.id }); score += 1; dirs.push(dir); }
     if (!reasons.length) continue;
     const agree = dirs.length >= 2 && dirs.every((d) => d === dirs[0]);
     if (agree) score += 1;
-    if (w.has(x.id)) score += 0.3;
+    if (watching) score += 0.3;
     out.push({ ...x, line, avg5, games5, reasons, score, agree, dir: agree ? dirs[0] : (dirs.length === 1 ? dirs[0] : 0),
-      watch: w.has(x.id), injury: i && !/^active$/i.test(i.status || "") ? i : null });
+      watch: watching, injury: i && !/^active$/i.test(i.status || "") ? i : null });
   }
   return out.sort((a, b) => b.score - a.score || statRank(a.stat) - statRank(b.stat));
 }
