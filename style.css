@@ -270,3 +270,9 @@ details:not([open]) > summary::after { content: "▸"; }
 .fulltbl > summary { cursor: pointer; font-weight: 600; font-size: 16px; }
 .fulltbl > details.card { box-shadow: none; }
 .linkbtn.more-btn { margin-top: 6px; background: none; border: 0; cursor: pointer; }
+
+/* brain: code model line and post-game review (2026-12-09) */
+.brain .pmodel{font-size:13px;background:rgba(120,140,255,.08);border-left:3px solid rgba(120,140,255,.6);padding:6px 9px;border-radius:6px}
+.brain .review{font-size:13.5px;padding:7px 10px;border-radius:6px;border-left:3px solid var(--muted,#888);background:rgba(128,128,128,.08)}
+.brain .review.bad{border-left-color:#e5484d;background:rgba(229,72,77,.08)}
+.brain .review.good{border-left-color:#30a46c;background:rgba(48,164,108,.08)}

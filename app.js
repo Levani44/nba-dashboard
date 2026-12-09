@@ -611,6 +611,11 @@ function brainBet(r) {
   return `<div class="mline model bet">🎯 ${b.placed ? `ქაღალდის ფსონი <b>${side}</b>${b.odds ? ` <span class="muted">${esc(decOdds(b.odds))}</span>` : ""}${b.prob != null ? ` · შანსი ${pct(b.prob, 0)} <span class="muted">(საჭიროა ${pct(b.implied, 0)})</span>` : ""}${b.now ? ` ${pill("ახლა აღარ დადებდა: " + b.now, "warn")}` : b.locked ? ` ${pill("ძალაშია", "good")}` : ""}`
     : `<span class="muted">ფსონი არ დაიდო${side ? ` (${side})` : ""}: ${esc(b.why_not || "")}</span>`}</div>${r.bet_reason ? `<p><span class="muted">🎯 რატომ:</span> ${esc(r.bet_reason)}</p>` : ""}${r.cancel_if ? `<p class="muted">⛔ გეგმას ცვლის: ${esc(r.cancel_if)}</p>` : ""}`;
 }
+/* code projection (agents/matchup_model.py): minutes x rate x opponent x pace -> chance vs the bookmaker (Levan 2026-12-09) */
+const modelLine = (r) => (r.projection?.text ? `<p class="pmodel">${esc(r.projection.text)}</p>` : "")
+  + (r.model_adjust ? `<p><span class="muted">🧠 ტვინის შესწორება მოდელზე:</span> ${esc(r.model_adjust)}</p>` : "");
+/* after the game: what happened and which assumption failed (code, no tokens) */
+const reviewLine = (rv) => (rv?.text ? `<p class="review ${rv.result === "lost" ? "bad" : rv.result === "won" ? "good" : ""}">${esc(rv.text)}</p>` : "");
 function brainBox(t) {
   const an = t.analysis, r = an?.result || {}, det = t.detect, ch = (det?.changes?.length ? det.changes : an?.changes) || [];
   if (!an && !ch.length && !det) return "";
@@ -629,8 +634,10 @@ function brainBox(t) {
       <div class="outlook">${DUR[r.duration] ? pill(DUR[r.duration][0], DUR[r.duration][1]) : ""}${out}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + (an.actual != null ? ` (${num(an.actual, 0)}, ${num(an.actual_minutes, 0)} წუთი)` : ""), GRADE[an.grade][1])}` : ""}
         ${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b> ${esc(STAT_KA[t.stat] || t.stat)}${an.next_game_date ? ` <small class="muted">(${esc(gameWhen(an.next_game_date, { player: t.player_id }))})</small>` : ""}</span>` : ""}
         ${an.confidence ? `<span class="muted">საიმედოობა: ${esc(CONF[an.confidence] || an.confidence)}</span>` : ""}</div>
+      ${reviewLine(an.review)}
       ${r.duration_note ? `<p class="muted">${esc(r.duration_note)}</p>` : ""}
       ${r.matchup ? `<p><span class="muted">⚔️ მეტოქე:</span> ${esc(r.matchup)}</p>` : ""}
+      ${modelLine(r)}
       ${r.role_next ? `<p><span class="muted">🎯 როლი შემდეგ მატჩში:</span> ${esc(r.role_next)}</p>` : ""}
       ${r.opponent_style ? `<p><span class="muted">🛡 მეტოქის სტილი:</span> ${esc(r.opponent_style)}</p>` : ""}
       ${r.scenarios?.length ? `<div class="scen">${r.scenarios.map((x) => `<span class="chg">${esc(x.name)}${x.probability != null ? ` · ${Math.round(x.probability * 100)}%` : ""}${x.expected != null ? ` · ${num(x.expected)}` : ""}${x.minutes != null ? ` <small class="minl">${num(x.minutes, 0)}min</small>` : ""}</span>`).join("")}</div>` : ""}
@@ -683,10 +690,12 @@ function proposalCard(x) {
   return `<div class="card alert watch"><div class="top"><div class="who">${x.headshot ? `<img class="avatar" src="${esc(x.headshot)}" alt="" loading="lazy">` : ""}
       <div><b class="click" data-player="${esc(x.player_id)}" style="cursor:pointer">${esc(x.name)}</b><small>${esc(STAT_KA[x.stat] || x.stat)} · ${esc(shortDay(x.proposal_date))} · ტვინმა თვითონ აარჩია</small></div></div>
       <div style="text-align:right">${out}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + (x.actual != null ? ` (${num(x.actual, 0)})` : ""), GRADE[x.grade][1])}` : ""}</div></div>
-    <div class="brain">${r.headline ? `<p class="hl"><b>${esc(r.headline)}</b></p>` : ""}
-      ${x.why_picked ? `<p class="muted">რატომ აირჩია: ფორმა ხაზს ${esc(x.why_picked.gap_pct)}%-ით შორდება${x.why_picked.minutes_change_pct >= 10 ? `, წუთები ${esc(x.why_picked.minutes_change_pct)}%-ით შეიცვალა` : ""}</p>` : ""}
+    <div class="brain">${reviewLine(x.review)}${r.headline ? `<p class="hl"><b>${esc(r.headline)}</b></p>` : ""}
+      ${x.why_picked ? `<p class="muted">რატომ აირჩია: ფორმა ხაზს ${esc(x.why_picked.gap_pct)}%-ით შორდება${x.why_picked.minutes_change_pct >= 10 ? `, წუთები ${esc(x.why_picked.minutes_change_pct)}%-ით შეიცვალა` : ""}${x.why_picked.model_edge_pct != null ? `, მოდელის შანსი ბუკმეკერისას ${x.why_picked.model_edge_pct > 0 ? "+" : ""}${esc(x.why_picked.model_edge_pct)}%-ით სცდება` : ""}</p>` : ""}
+      ${r.outlook_note ? `<p class="muted">${esc(r.outlook_note)}</p>` : ""}
       ${r.cause ? `<p><span class="muted">რატომ:</span> ${esc(r.cause)}</p>` : ""}
       ${r.matchup ? `<p><span class="muted">⚔️ მეტოქე:</span> ${esc(r.matchup)}</p>` : ""}
+      ${modelLine(r)}
       ${r.role_next ? `<p><span class="muted">🎯 როლი:</span> ${esc(r.role_next)}</p>` : ""}
       <div class="outlook">${x.expected != null ? `<span>მოლოდინი <b>${num(x.expected)}</b></span>` : ""}${x.confidence ? `<span class="muted">საიმედოობა: ${esc(CONF[x.confidence] || x.confidence)}</span>` : ""}</div>
       ${r.strategy ? `<p><span class="muted">სტრატეგია:</span> ${esc(r.strategy)}</p>` : ""}
