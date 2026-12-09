@@ -1,7 +1,13 @@
 "use strict";
 const $ = (s, el = document) => el.querySelector(s);
 const view = $("#view");
-const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+/* Levan reads decimal (European) odds: "-110" -> "1.91", "+150" -> "2.50" (DB keeps the books' American odds) */
+const decOdds = (o) => { const s = String(o ?? "").trim().toUpperCase(), v = s === "EVEN" || s === "EV" ? 100 : Number(s);
+  return !s ? "" : !isFinite(v) || Math.abs(v) < 100 ? s : (1 + (v > 0 ? v / 100 : 100 / -v)).toFixed(2); };
+/* any text shown (incl. old brain texts): American odds -> decimal, "მინუტი/მინ." -> "წუთი" */
+const fixTxt = (t) => t.replace(/(?<![\w.,/:\-])([+-])(\d{3,4})(?!\d|%|[.,]\d)/g, (m, sg, d) => decOdds(sg + d))
+  .replace(/მინუტ/g, "წუთ").replace(/(?<![ა-ჰ])მინ\.?(?![ა-ჰ])/g, "წუთი");
+const esc = (v) => fixTxt(String(v ?? "")).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v, d = 1) => (v === null || v === undefined || v === "" ? "–" : Number(v).toFixed(d).replace(/\.0$/, d ? ".0" : ""));
 const api = (path) => window.NBA.api(path);
 
@@ -9,7 +15,7 @@ const STAT_KA = { points: "ქულები", rebounds: "მოხსნებ
 const LINE_STAT_KA = { ...STAT_KA, steals: "მოპარვები" };
 /* other books' lines next to DraftKings: "FanDuel 24.5 · BetMGM 25.5" (odds on hover), highlighted if different */
 const altLinesHtml = (alt, main) => (alt && alt.length ? `<span class="altl">${alt.map((x) => `<span title="${esc(x.provider + ": " + oddsTitle(x))}" class="${main != null && Number(x.line) !== Number(main) ? "diff" : ""}">${esc(x.provider)} ${num(x.line)}</span>`).join(" · ")}</span>` : "");
-const oddsTitle = (r) => (r.over_odds || r.under_odds ? `მეტი ${r.over_odds || "–"} / ნაკლები ${r.under_odds || "–"}` : "");
+const oddsTitle = (r) => (r.over_odds || r.under_odds ? `მეტი ${decOdds(r.over_odds) || "–"} / ნაკლები ${decOdds(r.under_odds) || "–"}` : "");
 const VERDICT = {
   real_change: ["რეალური ცვლილება", "good"], noise: ["შემთხვევითი რყევა", "mute"], unclear: ["გაურკვეველი", "warn"],
 };
@@ -602,7 +608,7 @@ function brainBet(r) {
   const b = r.bet;
   if (!b) return "";
   const side = b.side ? `${SIDE_KA[b.side]} ${num(b.line)}` : "";
-  return `<div class="mline model bet">🎯 ${b.placed ? `ქაღალდის ფსონი <b>${side}</b>${b.odds ? ` <span class="muted">${esc(b.odds)}</span>` : ""}${b.prob != null ? ` · შანსი ${pct(b.prob, 0)} <span class="muted">(საჭიროა ${pct(b.implied, 0)})</span>` : ""}${b.now ? ` ${pill("ახლა აღარ დადებდა: " + b.now, "warn")}` : b.locked ? ` ${pill("ძალაშია", "good")}` : ""}`
+  return `<div class="mline model bet">🎯 ${b.placed ? `ქაღალდის ფსონი <b>${side}</b>${b.odds ? ` <span class="muted">${esc(decOdds(b.odds))}</span>` : ""}${b.prob != null ? ` · შანსი ${pct(b.prob, 0)} <span class="muted">(საჭიროა ${pct(b.implied, 0)})</span>` : ""}${b.now ? ` ${pill("ახლა აღარ დადებდა: " + b.now, "warn")}` : b.locked ? ` ${pill("ძალაშია", "good")}` : ""}`
     : `<span class="muted">ფსონი არ დაიდო${side ? ` (${side})` : ""}: ${esc(b.why_not || "")}</span>`}</div>${r.bet_reason ? `<p><span class="muted">🎯 რატომ:</span> ${esc(r.bet_reason)}</p>` : ""}${r.cancel_if ? `<p class="muted">⛔ გეგმას ცვლის: ${esc(r.cancel_if)}</p>` : ""}`;
 }
 function brainBox(t) {
@@ -753,7 +759,7 @@ function plChart(by, names) {
     <text x="${P}" y="${H - 6}" font-size="11" fill="currentColor" opacity=".6">${esc(slateDM(days[0]))}</text><text x="${W - P}" y="${H - 6}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${esc(slateDM(days.at(-1)))}</text>
   </svg><div class="chips">${names.map((k) => `<span class="muted" style="font-size:12px"><span style="display:inline-block;width:10px;height:3px;background:${colors[k]};vertical-align:middle"></span> ${esc(STRAT[k][0])}</span>`).join(" · ")}</div></div>`;
 }
-const betCell = (r) => `${esc(LINE_STAT_KA[r.stat] || r.stat)} <b>${SIDE_KA[r.side]} ${num(r.line)}</b> <small class="muted">${esc(r.odds || "")}</small>`;
+const betCell = (r) => `${esc(LINE_STAT_KA[r.stat] || r.stat)} <b>${SIDE_KA[r.side]} ${num(r.line)}</b> <small class="muted">${esc(decOdds(r.odds))}</small>`;
 const actCell = (r) => (r.actual == null ? (r.result === "void" ? `<span class="miss">OUT</span>` : `<span class="muted">–</span>`) : `<b>${num(r.actual, 0)}</b> <small class="minl">${num(r.actual_minutes, 0)}min</small>`);
 const whyCell = (r) => (r.skip_reasons || []).map((x) => esc(x.text)).join("; ") || esc(r.details?.why || "");
 /* Fibonacci card: hit % per stat (points first) and per side */
