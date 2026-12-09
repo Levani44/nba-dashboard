@@ -255,6 +255,53 @@ async function openPlayer(id) {
   bindAlertActions($("#modal-body"), () => openPlayer(id));
 }
 
+/* ---------------- "საინტერესო" block (predictions + market lines pages, Levan 2026-12-06) ----------------
+   one small table per stat (points first), best 5 shown, the rest behind "+N მეტი" */
+const PICK_STATS = ["points", "rebounds", "assists", "fg3m", "blocks", "steals"];
+const sgn = (v, d = 1) => (v > 0 ? "+" : "") + num(v, d);
+function pickReason(r, p) {
+  if (r.k === "model") return `<span class="pill ${r.dir > 0 ? "good" : "bad"}" title="მოდელის მოლოდინი ${num(p.pred?.predicted)} · ხაზი ${num(p.line)}">🤖 მოდელი ${sgn(r.d)}</span>`;
+  if (r.k === "form") return `<span class="pill ${r.dir > 0 ? "good" : "bad"}" title="ბოლო 5 თამაშის საშუალო ${num(p.avg5)} · ხაზი ${num(p.line)}">🔥 ფორმა ${sgn(r.d)}</span>`;
+  if (r.k === "books") return `<span class="pill warn" title="ბუკმეიკერები განსხვავდება: ${esc(r.low.join(", "))} ${num(r.lo)} · ${esc(r.high.join(", "))} ${num(r.hi)}">📚 ${num(r.lo)}–${num(r.hi)}</span>`;
+  if (r.k === "signal") return `<a class="pill ${r.dir > 0 ? "good" : "bad"}" href="#/alerts" title="აქტიური სიგნალი (ბოლო 3): საშუალო ${num(r.from)} → ბოლო 3 ${num(r.to)}">${r.dir > 0 ? "📈" : "📉"} სიგნალი ${num(r.from)}→${num(r.to)}</a>`;
+  return "";
+}
+function pickRow(p, teams, showModel) {
+  const tm = teams[p.team_id], g = p.game;
+  const opp = g && tm ? (g.home_team_id === p.team_id ? `vs ${teams[g.away_team_id]?.abbreviation || ""}` : `@ ${teams[g.home_team_id]?.abbreviation || ""}`) : "";
+  const side = p.dir > 0 ? pill("▲ მეტი", "good") : p.dir < 0 ? pill("▼ ნაკლები", "bad") : `<span class="pill mute" title="მიზეზები სხვადასხვა მხარეს მიუთითებს ან მხოლოდ ბუკმეიკერები განსხვავდება">?</span>`;
+  const l5 = p.games5.length ? p.games5.map((x) => `${num(x.v, 0)} <small class="minl">${x.min}min</small>`).join(" · ") : "–";
+  const act = p.actual != null && p.line != null ? (() => { const hit = p.dir ? Math.sign(+p.actual - p.line) === p.dir : null;
+    return `<span class="pill ${hit == null ? "mute" : hit ? "good" : "bad"}" title="ფაქტი მატჩის შემდეგ${hit == null ? "" : hit ? ": მხარე გამართლდა" : ": მხარე არ გამართლდა"}">${num(p.actual, 0)}</span>`; })() : "";
+  return `<tr class="click" data-player="${esc(p.id)}">
+    <td><b>${esc(p.name || "")}</b>${p.watch ? ' <span title="ჩემს სიაშია">★</span>' : ""}${p.injury ? " " + `<span class="pill warn" title="${esc(p.injury.short_comment || "")}">🩹 ${esc(p.injury.status)}</span>` : ""}
+      <br><small class="muted">${esc(tm?.abbreviation || "")} ${esc(opp)}${g && !g.is_final ? " · " + new Date(g.game_date).toLocaleTimeString("ka-GE", { hour: "2-digit", minute: "2-digit" }) : ""}</small></td>
+    <td class="num"><b>${num(p.line)}</b>${p.alt?.length ? `<br>${altLinesHtml(p.alt, p.x_main)}` : ""}</td>
+    ${showModel ? `<td class="num">${p.pred?.predicted != null ? `<b>${num(p.pred.predicted)}</b>` : "–"}</td>` : ""}
+    <td class="l5">${l5}${p.avg5 != null ? `<br><small class="muted">საშ. ${num(p.avg5)}</small>` : ""}</td>
+    <td class="why">${p.reasons.map((r) => pickReason(r, p)).join(" ")}${p.agree ? ' <span class="pill info" title="რამდენიმე მიზეზი ერთ მხარეს მიუთითებს">✔ ერთ მხარეს</span>' : ""}</td>
+    <td>${side}${act ? `<br>${act}` : ""}</td></tr>`;
+}
+function picksBlock(picks, teams, { showModel = true, note = "" } = {}) {
+  if (!picks?.length) return `<div class="card picks"><h2>⭐ საინტერესო</h2><p class="muted">ამ დღისთვის გამორჩეული არაფერია: მოდელი, ფორმა და ბუკმეიკერები ხაზთან ახლოსაა.</p></div>`;
+  const by = {};
+  for (const p of picks) (by[p.stat] ||= []).push({ ...p, x_main: p.line });
+  const sec = (stat) => { const rows = by[stat]; if (!rows?.length) return "";
+    const head = `<thead><tr><th>მოთამაშე</th><th class="num">ხაზი</th>${showModel ? `<th class="num">მოდელი</th>` : ""}<th>ბოლო 5</th><th>რატომ</th><th>მხარე</th></tr></thead>`;
+    return `<div class="pick-sec"><h3>${esc(LINE_STAT_KA[stat] || stat)} <small class="muted">${rows.length}</small></h3><div class="table-wrap"><table class="picks-t">${head}
+      <tbody>${rows.slice(0, 5).map((p) => pickRow(p, teams, showModel)).join("")}</tbody>
+      ${rows.length > 5 ? `<tbody class="more" hidden>${rows.slice(5).map((p) => pickRow(p, teams, showModel)).join("")}</tbody>` : ""}</table></div>
+      ${rows.length > 5 ? `<button class="linkbtn more-btn">+${rows.length - 5} მეტი</button>` : ""}</div>`; };
+  return `<div class="card picks"><h2>⭐ საინტერესო <small class="muted" style="font-weight:400">${picks.length}</small></h2>
+    <p class="muted small">${note}🤖 მოდელი / 🔥 ბოლო 5-ის ფორმა ხაზიდან შორსაა · 📚 ბუკმეიკერების ხაზები განსხვავდება · 📈📉 აქტიური სიგნალი · ✔ რამდენიმე მიზეზი ერთ მხარეს. OUT მოთამაშეები ამოღებულია. მხოლოდ ინფორმაციისთვის.</p>
+    ${PICK_STATS.map(sec).join("")}</div>`;
+}
+function bindPicks(root) {
+  root.querySelectorAll(".pick-sec .more-btn").forEach((b) => (b.onclick = () => {
+    const t = b.closest(".pick-sec").querySelector("tbody.more"); t.hidden = !t.hidden;
+    b.textContent = t.hidden ? `+${t.rows.length} მეტი` : "ნაკლების ჩვენება"; }));
+}
+
 /* ---------------- Predictions ---------------- */
 async function predictionsView(params) {
   const d = await api("/api/predictions" + (params.date ? `?date=${encodeURIComponent(params.date)}` : ""));
@@ -294,13 +341,16 @@ async function predictionsView(params) {
       ${acc.points ? `<div class="honest">⚠️ <b>გულწრფელად:</b> baseline_v1 ჯერ თითქმის ისეთივე ზუსტია, როგორც უბრალოდ სეზონის საშუალო (ქულები ±${num(acc.points.mae, 1)} vs ±${num(acc.points.naive_mae, 1)}, ${acc.points.improvement_pct > 0 ? "+" : ""}${num(acc.points.improvement_pct)}%). ორიენტირად გამოიყენე, არა ფსონის მიზეზად. ფსონების ცალკე მოდელი „სტრატეგიების“ გვერდზეა.</div>` : ""}
     </div>
     ${d.date !== d.today ? `<div class="card notice">ℹ️ ამაღამინდელი (${esc(fmtDay(d.today))}) პროგნოზები ჯერ არ არის. ისინი ყოველდღე <b>15:00-ზე</b> ავტომატური გაშვების შემდეგ ჩნდება. ქვემოთ ბოლო ხელმისაწვდომი ღამეა (${esc(fmtDay(d.date))}).</div>` : ""}
-    ${d.games.length ? d.games.map(game).join("") : `<div class="card empty">პროგნოზები ჯერ არ არის. ისინი ყოველდღე 15:00-ზე (თბილისის დროით) ჩნდება.</div>`}
+    ${d.games.length ? `${picksBlock(d.picks, d.teams)}
+      <details class="card mt fulltbl"><summary>📋 სრული ცხრილი <small class="muted">${d.games.length} მატჩი · ${d.games.reduce((n, G) => n + G.players.length, 0)} მოთამაშე</small></summary>${d.games.map(game).join("")}</details>`
+      : `<div class="card empty">პროგნოზები ჯერ არ არის. ისინი ყოველდღე 15:00-ზე (თბილისის დროით) ჩნდება.</div>`}
     <h2 class="mt" style="margin-top:28px">სიზუსტე ${live ? "(რეალური პროგნოზები)" : "(backtest: წარსული მატჩები, მხოლოდ მანამდე არსებული მონაცემით)"}</h2>
     <div class="grid kpis">${keys.map(([k, l]) => accCard(k, l)).join("")}</div>
     <p class="muted" style="margin-top:4px">±ცდომილება = საშუალოდ რამდენით სცდება. „საშუალოსთან“ = თუ უბრალოდ სეზონის საშუალოს ვიტყოდით. მწვანე % = მოდელი ჯობია. ცხრილში: მსხვილი = პროგნოზი, შემდეგ ბაზრის ხაზი, ქვემოთ დიაპაზონი ან ფაქტი (მწვანე = დიაპაზონში მოხვდა).</p>`;
   view.querySelectorAll("[data-go]").forEach((b) => (b.onclick = () => (location.hash = `#/predictions?date=${b.dataset.go}`)));
   $("#pdate").onchange = (e) => (location.hash = `#/predictions?date=${e.target.value}`);
   view.querySelectorAll("tr[data-player]").forEach((tr) => (tr.onclick = () => openPlayer(tr.dataset.player)));
+  bindPicks(view);
 }
 
 /* ---------------- Market lines ---------------- */
@@ -318,11 +368,13 @@ async function linesView(params) {
   view.innerHTML = `
     <div class="head"><div><h1>ბაზრის ხაზები</h1><p class="sub">${d.date ? `${fmtDay(d.date)} · ${d.games.length} მატჩი · ${esc(d.providers.join(", "))}` : "მომავალი მატჩები"}</p></div>
       ${d.dates.length > 1 ? `<div class="datebar"><select id="ldate">${d.dates.map((x) => `<option ${x === d.date ? "selected" : ""}>${x}</option>`).join("")}</select></div>` : ""}</div>
-    ${d.games.length ? `${d.date !== d.today ? `<div class="card notice">ℹ️ დღევანდელი (${esc(d.today)}, აშშ დროით) ხაზები არ არის. ქვემოთ უახლოესი დღეა.</div>` : ""}${d.games.map(game).join("")}
+    ${d.games.length ? `${d.date !== d.today ? `<div class="card notice">ℹ️ დღევანდელი (${esc(d.today)}, აშშ დროით) ხაზები არ არის. ქვემოთ უახლოესი დღეა.</div>` : ""}${picksBlock(d.picks, d.teams)}
+      <details class="card mt fulltbl"><summary>📋 სრული ცხრილი <small class="muted">${d.games.length} მატჩი · ${d.games.reduce((n, G) => n + G.players.length, 0)} მოთამაშე</small></summary>${d.games.map(game).join("")}</details>
       <p class="muted" style="margin-top:10px">მსხვილი = ბაზრის ხაზი, ქვემოთ = ბოლო 5 თამაშის საშუალო (მწვანე = ხაზზე მაღლა, წითელი = დაბლა). მხოლოდ ინფორმაციისთვის. განახლდა: ${fmtDate(d.fetched)}</p>`
       : `<div class="card empty">ხაზები ჯერ არ არის. ისინი ყოველდღე 15:00-ზე (თბილისის დროით) ჩნდება.</div>`}`;
   const sel = $("#ldate"); if (sel) sel.onchange = (e) => (location.hash = `#/lines?date=${e.target.value}`);
   view.querySelectorAll("tr[data-player]").forEach((tr) => (tr.onclick = () => openPlayer(tr.dataset.player)));
+  bindPicks(view);
 }
 
 /* ---------------- Alerts ---------------- */

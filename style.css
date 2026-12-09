@@ -257,3 +257,16 @@ details:not([open]) > summary::after { content: "▸"; }
 .watch .brain h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .watch .brain .deepbtn { margin-left: auto; }
 .watch .brain .scen { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0; }
+
+/* "საინტერესო" block (predictions + lines) */
+.card.picks h2 { margin: 0 0 4px; }
+.card.picks .small { font-size: 12px; margin: 0 0 8px; }
+.pick-sec { margin-top: 14px; }
+.pick-sec h3 { margin: 0 0 6px; font-size: 15px; }
+.picks-t td { vertical-align: top; }
+.picks-t td.l5 { font-size: 13px; white-space: nowrap; }
+.picks-t td.why { line-height: 1.9; white-space: normal; min-width: 170px; max-width: 280px; }
+.picks-t td.why a.pill { text-decoration: none; }
+.fulltbl > summary { cursor: pointer; font-weight: 600; font-size: 16px; }
+.fulltbl > details.card { box-shadow: none; }
+.linkbtn.more-btn { margin-top: 6px; background: none; border: 0; cursor: pointer; }

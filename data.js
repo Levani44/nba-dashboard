@@ -486,9 +486,16 @@ async function apiPredictions(q) {
       out.push({ game: g, home: t[g.home_team_id], away: t[g.away_team_id], players: plist });
     }
   }
+  /* "საინტერესო" block on top: model / form / books / signal vs the line */
+  const alt = await altLines();
+  const items = [];
+  for (const G of out) for (const pl of G.players) for (const [stat, st] of Object.entries(pl.stats))
+    items.push({ id: pl.id, name: pl.name, team_id: pl.team_id, game: G.game, stat, line: st.market || null,
+      alt: altFor(alt, { player_id: pl.id, stat, game_date: G.game.et_date }), pred: st, actual: st.actual, in_range: st.in_range });
+  const picks = await interestingPicks(items).catch((e) => { console.warn("picks", e); return []; });
   const ev = await sb("agent_runs", { select: "details", agent: "eq.evaluator", status: "eq.ok", order: "id.desc", limit: 1 }, { all: false });
   const acc = ev[0]?.details || {};
-  return { date: d, dates, today: etDate(new Date().toISOString()), games: out, accuracy: { live: acc.accuracy_live || {}, backtest: acc.accuracy_backtest || {} } };
+  return { date: d, dates, today: etDate(new Date().toISOString()), games: out, picks, teams: t, accuracy: { live: acc.accuracy_live || {}, backtest: acc.accuracy_backtest || {} } };
 }
 
 async function apiLines(q) {
@@ -514,10 +521,90 @@ async function apiLines(q) {
     return { game: g, home: g && t[g.home_team_id], away: g && t[g.away_team_id],
       players: Object.values(gplayers).sort((a, b) => order(b) - order(a)) };
   }).sort((a, b) => (a.game?.game_date || "z").localeCompare(b.game?.game_date || "z"));
+  /* "საინტერესო" block: same reasons as on the predictions page (model projection joined by game) */
+  const gids = out.map((G) => G.game?.id).filter(Boolean);
+  const preds = gids.length ? await sb("predictions", { select: "game_id,player_id,stat,predicted,low,high,naive,actual", game_id: `in.(${gids.join(",")})` }).catch(() => []) : [];
+  const pm = {};
+  for (const r of preds) pm[`${r.game_id}|${r.player_id}|${r.stat}`] = r;
+  const items = [];
+  for (const G of out) for (const pl of G.players) for (const [stat, r] of Object.entries(pl.stats))
+    items.push({ id: pl.id, name: pl.name, team_id: pl.team_id, game: G.game, stat, line: r, alt: r.alt, pred: G.game ? pm[`${G.game.id}|${pl.id}|${stat}`] || null : null });
+  const picks = await interestingPicks(items).catch((e) => { console.warn("picks", e); return []; });
   const dayStats = STAT_ORDER.filter((s) => rows.some((r) => r.game_date === date && r.stat === s));
   const fetched = rows.reduce((m, r) => (r.fetched_at > m ? r.fetched_at : m), "");
-  return { date, dates, today: todayET(), games: out, stats: dayStats, fetched,
+  return { date, dates, today: todayET(), games: out, stats: dayStats, fetched, picks, teams: t,
     providers: [...new Set(rows.filter((r) => r.game_date === date).map((r) => r.provider))] };
+}
+
+/* ---------- "საინტერესო" (Levan 2026-12-06): rows worth a look on the predictions and market-lines pages ----------
+   reasons: model vs line, last-5 form vs line, books disagree, active last-3 signal; players listed Out are dropped.
+   T = per-stat step that counts as a notable gap (half a typical line move). */
+const INTEREST_T = { points: 2.5, rebounds: 1.5, assists: 1.5, fg3m: 0.8, blocks: 0.6, steals: 0.6 };
+/* active last-3 signals: {player_id: {stat: alert}} (newest per stat) */
+const activeSignals = () => cached("activesig", async () => {
+  const out = {};
+  for (const a of await sb("alerts", { select: "id,player_id,stat,season_avg,recent_avg,created_at,status", window_games: "eq.3", status: "in.(new,investigating)", order: "created_at.desc" }))
+    ((out[a.player_id] ||= {})[a.stat] ||= a);
+  return out;
+}, 60000).catch(() => ({}));
+/* each player's last 5 played games, oldest first: {player_id: [{v: stat row, min}]} */
+const last5Games = () => cached("last5", async () => {
+  const [st, gs] = await Promise.all([stats(), games()]);
+  const gd = Object.fromEntries(gs.map((g) => [g.id, g.game_date])), by = {};
+  for (const s of st) if (!s.did_not_play && +s.minutes > 0 && gd[s.game_id]) (by[s.player_id] ||= []).push({ ...s, game_date: gd[s.game_id] });
+  for (const k in by) by[k] = by[k].sort((a, b) => a.game_date.localeCompare(b.game_date)).slice(-5);
+  return by;
+});
+/* latest injury-report row per player */
+async function latestInjuries(pids) {
+  if (!pids.length) return {};
+  const parts = await Promise.all(Array.from({ length: Math.ceil(pids.length / 80) }, (_, i) =>
+    sb("injuries", { select: "player_id,status,short_comment,fetched_at", player_id: `in.(${pids.slice(i * 80, i * 80 + 80).join(",")})`, order: "fetched_at.desc" }).catch(() => [])));
+  const out = {}, fresh = Date.now() - 36 * 3600000;
+  for (const r of parts.flat()) if (!(r.player_id in out) && new Date(r.fetched_at) > fresh) out[r.player_id] = r;
+  return out;
+}
+/* items: [{id, name, team_id, game, stat, line (DraftKings row or null), alt: [other books], pred (prediction row or null)}] */
+async function interestingPicks(items) {
+  items = items.filter((x) => x.id && INTEREST_T[x.stat]);
+  const pids = [...new Set(items.map((x) => x.id))];
+  const [sig, l5, inj, w] = await Promise.all([activeSignals(), last5Games().catch(() => ({})), latestInjuries(pids), watchSet().catch(() => new Set())]);
+  const out = [];
+  for (const x of items) {
+    const i = inj[x.id];
+    if (i && /^out$/i.test(i.status || "")) continue;
+    const T = INTEREST_T[x.stat], reasons = [];
+    let score = 0;
+    const lines = [x.line, ...(x.alt || [])].filter((r) => r && r.line != null);
+    const line = x.line?.line ?? (lines.length ? lines.map((r) => +r.line).sort((a, b) => a - b)[Math.floor(lines.length / 2)] : null);
+    const games5 = (l5[x.id] || []).map((s) => ({ v: Number(s[x.stat]) || 0, min: Math.round(+s.minutes), date: s.game_date }));
+    const avg5 = games5.length >= 3 ? games5.reduce((a, b) => a + b.v, 0) / games5.length : null;
+    const dirs = [];
+    if (line != null && x.pred?.predicted != null) {
+      const d = +x.pred.predicted - line;
+      if (Math.abs(d) >= T) { reasons.push({ k: "model", dir: Math.sign(d), d }); score += Math.abs(d) / T; dirs.push(Math.sign(d)); }
+    }
+    if (line != null && avg5 != null) {
+      const d = avg5 - line;
+      if (Math.abs(d) >= 1.5 * T && Math.abs(d) / Math.max(line, 1) >= 0.2) { reasons.push({ k: "form", dir: Math.sign(d), d }); score += 0.6 * Math.abs(d) / T; dirs.push(Math.sign(d)); }
+    }
+    if (lines.length > 1) {
+      const v = lines.map((r) => +r.line), lo = Math.min(...v), hi = Math.max(...v);
+      if (hi - lo >= Math.max(1, 0.6 * T)) {
+        reasons.push({ k: "books", lo, hi, low: lines.filter((r) => +r.line === lo).map((r) => r.provider), high: lines.filter((r) => +r.line === hi).map((r) => r.provider) });
+        score += 0.5 * (hi - lo) / T;
+      }
+    }
+    const s = sig[x.id]?.[x.stat];
+    if (s) { const dir = Math.sign(+s.recent_avg - +s.season_avg); reasons.push({ k: "signal", dir, from: s.season_avg, to: s.recent_avg, id: s.id }); score += 1; dirs.push(dir); }
+    if (!reasons.length) continue;
+    const agree = dirs.length >= 2 && dirs.every((d) => d === dirs[0]);
+    if (agree) score += 1;
+    if (w.has(x.id)) score += 0.3;
+    out.push({ ...x, line, avg5, games5, reasons, score, agree, dir: agree ? dirs[0] : (dirs.length === 1 ? dirs[0] : 0),
+      watch: w.has(x.id), injury: i && !/^active$/i.test(i.status || "") ? i : null });
+  }
+  return out.sort((a, b) => b.score - a.score || statRank(a.stat) - statRank(b.stat));
 }
 
 /* ---------- auth + writes (shared passcode, kept in this browser only) ---------- */
