@@ -654,6 +654,16 @@ async function setWatch(pid, active) {
   _cache.delete("watch");
 }
 
+/* CourtIQ (external ChatGPT-made model, 2026-12-13): own tables, never mixed with paper_bets */
+async function apiCourtiq() {
+  const [picks, runs, t] = await Promise.all([
+    cached("courtiq_picks", () => sb("courtiq_picks", { select: "*", order: "pick_date.asc,id.asc" }), 60000),
+    cached("courtiq_runs", () => sb("courtiq_runs", { select: "id,run_at,summary", order: "run_at.desc", limit: 1 }, { all: false }), 60000),
+    teams(),
+  ]);
+  return { picks, run: runs[0] || null, teams: t };
+}
+
 /* router compatible with the old /api paths */
 async function nbaApi(path) {
   const u = new URL(path, "http://local");
@@ -671,6 +681,7 @@ async function nbaApi(path) {
   if (p === "/api/predictions") return apiPredictions(q);
   if (p === "/api/lines") return apiLines(q);
   if (p === "/api/strategies") return apiStrategies(q);
+  if (p === "/api/courtiq") return apiCourtiq();
   if (p === "/api/refresh") { clearCache(); return { ok: true }; }
   throw new Error("unknown " + p);
 }

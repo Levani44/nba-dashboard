@@ -884,7 +884,38 @@ document.addEventListener("keydown", (e) => { if (e.key === "Escape") $("#modal"
 $("#refresh").onclick = async () => { await api("/api/refresh"); pcache = null; route(); };
 renderUser();
 
-const ROUTES = { "": overview, games: gamesView, players: playersView, predictions: predictionsView, lines: linesView, alerts: alertsView, watch: watchView, strategies: strategiesView, system: systemView };
+/* ---------------- CourtIQ (separate external model) ---------------- */
+const CIQ_STAT = { pts: "ქულები", reb: "მოხსნები", ast: "პასები", fg3m: "სამქულიანები", blk: "ბლოკები", stl: "მოპარვები", tov: "დაკარგვები", pra: "ქულა+მოხს.+პას." };
+const CIQ_ORDER = ["pts", "reb", "ast", "fg3m", "blk", "stl", "tov", "pra"];
+const CIQ_REASON = { status: "ტრავმის სტატუსი", report: "ტრავმების ანგარიში ჯერ არ არის", data: "მონაცემი ძველია", minutes: "წუთები არასტაბილურია", later: "მატჩამდე 24 საათზე მეტია" };
+const ciqBet = (r) => `${esc(CIQ_STAT[r.stat] || r.stat)} <b>${SIDE_KA[r.side] || r.side} ${num(r.line)}</b> <small class="muted">${num(r.odds, 2)} · ${esc(r.book || "")}</small>`;
+async function courtiqView() {
+  const d = await api("/api/courtiq");
+  const picks = d.picks, s = stratStats(picks.map((r) => ({ ...r, placed: true, implied_prob: r.odds ? 1 / r.odds : null }))).placed;
+  const open = picks.filter((r) => !r.result).sort((a, b) => String(a.tip_off).localeCompare(String(b.tip_off)));
+  const done = picks.filter((r) => r.result).reverse();
+  const run = d.run?.summary;
+  const top = (run?.top || []).slice().sort((a, b) => (b.shortlisted - a.shortlisted) || (b.eligible - a.eligible) || CIQ_ORDER.indexOf(a.stat) - CIQ_ORDER.indexOf(b.stat) || b.ev - a.ev).slice(0, 20);
+  view.innerHTML = `
+    <div class="head"><div><h1>CourtIQ</h1><p class="sub">ChatGPT-ის მიერ შექმნილი ცალკე მოდელი. საცდელ რეჟიმშია და ჩვენს სტრატეგიებს არ ერევა. დღეში 3 ქაღალდის ფსონს ირჩევს (მაქს. 1 მატჩზე), 1 ერთეული თითოზე, საუკეთესო ფასით. ყოველ საათს 16:00–03:00 ახლდება.</p></div></div>
+    <div class="card notice">ℹ️ ისტორიული ტესტი (11.11–11.12): FanDuel-ის ფასით 71 ფსონი, <b class="down">-8.8%</b>. 7 ბუკმეკერიდან საუკეთესო ფასით 74 ფსონი, <b class="up">+14%</b>, მაგრამ ეს შედეგი არამყარია. ყველა ფასზე მოდელი ბაზარზე ოდნავ ნაკლებად ზუსტია. შედეგს ენდე მხოლოდ 100+ დახურული ფსონის შემდეგ.</div>
+    <div class="grid kpis mt" style="grid-template-columns:repeat(auto-fill,minmax(140px,1fr))">
+      <div class="kpi"><div class="label">მოგება–წაგება</div><div class="value">${s.won}–${s.lost}${s.push ? `<small class="muted">–${s.push}</small>` : ""}</div><div class="hint">${s.open} ღია${s.voids ? ` · ${s.voids} არ ითამაშა` : ""}</div></div>
+      <div class="kpi"><div class="label">მოგების %</div><div class="value">${pct(s.hit)}</div><div class="hint">საჭიროა ≥ ${pct(s.be)}</div></div>
+      <div class="kpi"><div class="label">მოგება (ერთ.)</div><div class="value ${sclass(s.pl)}">${units(s.n ? s.pl : null)}</div><div class="hint">${s.n}/100 დახურული</div></div>
+      <div class="kpi"><div class="label">ROI</div><div class="value ${sclass(s.roi)}">${pct(s.roi)}</div><div class="hint">ბოლო განახლება ${run ? esc(geTip(d.run.run_at)) : "–"}</div></div>
+    </div>
+    <div class="card mt"><h2>ღია ფსონები <small class="muted" style="font-weight:400">${open.length}</small></h2>${open.length ? `<div class="table-wrap"><table><thead><tr><th>მოთამაშე</th><th>ფსონი</th><th class="num">მოლოდინი</th><th class="num">ალბათობა</th><th class="num">EV</th></tr></thead><tbody>
+      ${open.map((r) => `<tr class="click" data-player="${esc(r.player_id)}"><td><b>${esc(r.player_name)}</b> <small class="muted">${esc(r.team)} – ${esc(r.opp)} · ${esc(geTip(r.tip_off))}</small></td><td>${ciqBet(r)}</td><td class="num">${num(r.expected)}</td><td class="num">${pct(r.probability, 0)}</td><td class="num up">${pct(r.ev, 1)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">ღია ფსონი არ არის. ახლები მატჩის დღეს, ტრავმების ანგარიშის შემდეგ ჩნდება.</div>`}</div>
+    <div class="card mt"><h2>ბოლო განახლების კანდიდატები</h2>${run ? `<p class="muted" style="font-size:12.5px;margin:4px 0 8px">${run.fixtures} მატჩი · ${run.props} ტოტალი · ${run.books} ბუკმეკერი · ტრავმები: ${run.injury_source === "nba" ? "NBA-ის ოფიციალური ანგარიში" : esc(run.injury_source)}${run.warnings?.length ? ` · ⚠️ ${esc(run.warnings.join("; "))}` : ""}</p>
+      ${top.length ? `<div class="table-wrap"><table><thead><tr><th>მოთამაშე</th><th>მხარე</th><th class="num">მოლოდინი</th><th class="num">მოდელი</th><th class="num">ბაზარი</th><th class="num">EV</th><th>სტატუსი</th></tr></thead><tbody>
+      ${top.map((r) => `<tr class="click" data-player="${esc(r.pid)}"><td>${r.shortlisted ? "⭐ " : ""}<b>${esc(r.name)}</b> <small class="muted">${esc(r.team)} – ${esc(r.opp)} · ${esc(geTip(r.start))}</small></td><td>${ciqBet(r)}</td><td class="num">${num(r.mu)}</td><td class="num">${pct(r.raw, 0)}</td><td class="num">${pct(r.market, 0)}</td><td class="num ${sclass(r.ev)}">${pct(r.ev, 1)}</td><td class="muted" style="font-size:12.5px">${r.eligible ? "შესაფერისია" : esc(CIQ_REASON[r.reason] || (r.books < 3 ? "3-ზე ნაკლები ბუკმეკერი" : "ზღვარს ვერ აღწევს"))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">კანდიდატი არ არის</div>`}` : `<div class="empty">ჯერ არ გაშვებულა</div>`}</div>
+    <div class="card mt"><h2>დახურული ფსონები</h2>${done.length ? `<div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>ფსონი</th><th class="num">შედეგი</th><th></th><th class="num">ერთ.</th></tr></thead><tbody>
+      ${done.map((r) => `<tr class="click" data-player="${esc(r.player_id)}"><td class="muted">${esc(geTip(r.tip_off))}</td><td><b>${esc(r.player_name)}</b></td><td>${ciqBet(r)}</td><td class="num">${actCell(r)}</td><td>${pill(...RES[r.result])}</td><td class="num ${sclass(r.profit)}">${units(r.profit)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">ჯერ არაფერია დახურული</div>`}</div>`;
+  view.querySelectorAll("tr[data-player]").forEach((tr) => (tr.onclick = () => openPlayer(tr.dataset.player)));
+}
+
+const ROUTES = { "": overview, games: gamesView, players: playersView, predictions: predictionsView, lines: linesView, alerts: alertsView, watch: watchView, strategies: strategiesView, courtiq: courtiqView, system: systemView };
 async function route() {
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
   const params = Object.fromEntries(new URLSearchParams(qs || ""));
