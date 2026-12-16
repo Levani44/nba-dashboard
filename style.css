@@ -306,3 +306,5 @@ h2.wgh small { font-weight: 400; font-size: 12.5px; }
 .watchgrid { display: block; columns: 340px; column-gap: 14px; }
 .watchgrid > .card { break-inside: avoid; margin-bottom: 14px; }
 @media (max-width: 560px) { .watchgrid { columns: 1; } }
+.watch.wc .top > div:last-child .pill { font-size: 11px; padding: 2px 7px; white-space: nowrap; }
+.watch.wc .who b.click { white-space: nowrap; }
