@@ -616,11 +616,15 @@ const modelLine = (r) => (r.projection?.text ? `<p class="pmodel">${esc(r.projec
   + (r.model_adjust ? `<p><span class="muted">🧠 ტვინის შესწორება მოდელზე:</span> ${esc(r.model_adjust)}</p>` : "");
 /* after the game: what happened and which assumption failed (code, no tokens) */
 const reviewLine = (rv) => (rv?.text ? `<p class="review ${rv.result === "lost" ? "bad" : rv.result === "won" ? "good" : ""}">${esc(rv.text)}</p>` : "");
+/* decimal odds of the side the brain chose (from its stored bet: same side + line), Levan 2026-12-16 */
+const sideOdds = (side, line, b) => (b?.odds && b.side === side && (line == null || b.line == null || Number(b.line) === Number(line)) ? decOdds(b.odds) : "");
+const factTxt = (v, m) => (v != null ? ` (ფაქტი: ${num(v, 0)}${m != null ? `, ${num(m, 0)} წუთი` : ""})` : "");
 function brainBox(t) {
   const an = t.analysis, r = an?.result || {}, det = t.detect, ch = (det?.changes?.length ? det.changes : an?.changes) || [];
   if (!an && !ch.length && !det) return "";
-  const out = an?.outlook === "over" ? pill(`▲ მეტი${an.line != null ? " " + num(an.line) : ""}`, "good")
-    : an?.outlook === "under" ? pill(`▼ ნაკლები${an.line != null ? " " + num(an.line) : ""}`, "bad") : an ? pill("არ ღირს", "mute") : "";
+  const ao = sideOdds(an?.outlook, an?.line, r.bet), aot = ao ? ` · ${ao}` : "";
+  const out = an?.outlook === "over" ? pill(`▲ მეტი${an.line != null ? " " + num(an.line) : ""}${aot}`, "good")
+    : an?.outlook === "under" ? pill(`▼ ნაკლები${an.line != null ? " " + num(an.line) : ""}${aot}`, "bad") : an ? pill("არ ღირს", "mute") : "";
   const stale = an && det && det.analysis_date > an.analysis_date && det.status !== "skipped";
   const u = an?.usage;
   return `<div class="brain"><h3>🧠 ანალიზი${an ? ` <small class="muted">${esc(geTip(an.updated_at) || shortDay(an.analysis_date))}${an.mode === "deep" ? " · 🔬 ღრმა" : ""}</small>` : ""}
@@ -631,7 +635,7 @@ function brainBox(t) {
       ${r.facts ? `<p>${r.verification?.checked ? pill("✓ კოდით შემოწმებული", "good") + " " : ""}<span class="muted">ბოლო თამაშები:</span> ${esc(r.facts)}</p>` : ""}
       ${r.outlook_note ? `<p class="muted">${esc(r.outlook_note)}</p>` : ""}
       ${r.cause ? `<p><span class="muted">რატომ:</span> ${esc(r.cause)}</p>` : ""}
-      <div class="outlook">${DUR[r.duration] ? pill(DUR[r.duration][0], DUR[r.duration][1]) : ""}${out}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + (an.actual != null ? ` (${num(an.actual, 0)}, ${num(an.actual_minutes, 0)} წუთი)` : ""), GRADE[an.grade][1])}` : ""}
+      <div class="outlook">${DUR[r.duration] ? pill(DUR[r.duration][0], DUR[r.duration][1]) : ""}${out}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + factTxt(an.actual, an.actual_minutes), GRADE[an.grade][1])}` : ""}
         ${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b> ${esc(STAT_KA[t.stat] || t.stat)}${an.next_game_date ? ` <small class="muted">(${esc(gameWhen(an.next_game_date, { player: t.player_id }))})</small>` : ""}</span>` : ""}
         ${an.confidence ? `<span class="muted">საიმედოობა: ${esc(CONF[an.confidence] || an.confidence)}</span>` : ""}</div>
       ${reviewLine(an.review)}
@@ -686,10 +690,11 @@ function watchCard(t) {
 }
 /* signals the brain picked and analysed on its own (agents/watch_brain.py scout) */
 function proposalCard(x) {
-  const r = x.result || {}, out = x.outlook === "over" ? pill(`▲ მეტი ${num(x.line)}`, "good") : x.outlook === "under" ? pill(`▼ ნაკლები ${num(x.line)}`, "bad") : pill("არ ღირს", "mute");
+  const r = x.result || {}, po = sideOdds(x.outlook, x.line, r.bet), pot = po ? ` · ${po}` : "";
+  const out = x.outlook === "over" ? pill(`▲ მეტი ${num(x.line)}${pot}`, "good") : x.outlook === "under" ? pill(`▼ ნაკლები ${num(x.line)}${pot}`, "bad") : pill("არ ღირს", "mute");
   return `<div class="card alert watch"><div class="top"><div class="who">${x.headshot ? `<img class="avatar" src="${esc(x.headshot)}" alt="" loading="lazy">` : ""}
       <div><b class="click" data-player="${esc(x.player_id)}" style="cursor:pointer">${esc(x.name)}</b><small>${esc(STAT_KA[x.stat] || x.stat)} · ${esc(shortDay(x.proposal_date))} · ტვინმა თვითონ აარჩია</small></div></div>
-      <div style="text-align:right">${out}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + (x.actual != null ? ` (${num(x.actual, 0)})` : ""), GRADE[x.grade][1])}` : ""}</div></div>
+      <div style="text-align:right">${out}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + factTxt(x.actual, x.actual_minutes), GRADE[x.grade][1])}` : ""}</div></div>
     <div class="brain">${reviewLine(x.review)}${r.headline ? `<p class="hl"><b>${esc(r.headline)}</b></p>` : ""}
       ${x.why_picked ? `<p class="muted">რატომ აირჩია: ფორმა ხაზს ${esc(x.why_picked.gap_pct)}%-ით შორდება${x.why_picked.minutes_change_pct >= 10 ? `, წუთები ${esc(x.why_picked.minutes_change_pct)}%-ით შეიცვალა` : ""}${x.why_picked.model_edge_pct != null ? `, მოდელის შანსი ბუკმეკერისას ${x.why_picked.model_edge_pct > 0 ? "+" : ""}${esc(x.why_picked.model_edge_pct)}%-ით სცდება` : ""}</p>` : ""}
       ${r.outlook_note ? `<p class="muted">${esc(r.outlook_note)}</p>` : ""}
