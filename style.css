@@ -276,3 +276,32 @@ details:not([open]) > summary::after { content: "▸"; }
 .brain .review{font-size:13.5px;padding:7px 10px;border-radius:6px;border-left:3px solid var(--muted,#888);background:rgba(128,128,128,.08)}
 .brain .review.bad{border-left-color:#e5484d;background:rgba(229,72,77,.08)}
 .brain .review.good{border-left-color:#30a46c;background:rgba(48,164,108,.08)}
+/* compact watch page (2026-12-16) */
+.watch.wc { padding: 12px 14px; display: flex; flex-direction: column; }
+.watch.wc .statn { color: var(--text); font-weight: 600; }
+.watch.wc .pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 2px; font-size: 13px; }
+.watch.wc .pick .pill { font-size: 13px; font-weight: 600; }
+.watch.wc p.hl { margin: 6px 0 0; font-size: 13px; font-weight: 500; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.watch.wc .change.sm { margin: 8px 0 2px; font-size: 13px; flex-wrap: wrap; }
+.watch.wc .change.sm b { font-size: 15px; }
+.watch.wc .after { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: 13px; margin-top: 4px; }
+.gchip { padding: 1px 7px; border-radius: 6px; background: var(--panel-2); font-size: 12.5px; }
+.gchip.ov { box-shadow: inset 0 -2px 0 var(--good); }
+.gchip.un { box-shadow: inset 0 -2px 0 var(--bad); }
+.watch.wc .note { font-size: 12.5px; padding: 4px 9px; }
+.watch .folds { margin-top: 8px; border-top: 1px solid var(--line); }
+.watch details.fold { border-bottom: 1px solid var(--line); }
+.watch details.fold > summary { cursor: pointer; padding: 6px 2px; font-size: 13px; color: var(--muted); list-style: none; display: flex; align-items: center; gap: 6px; }
+.watch details.fold > summary::-webkit-details-marker { display: none; }
+.watch details.fold > summary::after { content: "▸"; margin-left: auto; transition: transform .15s; }
+.watch details.fold[open] > summary::after { transform: rotate(90deg); }
+.watch details.fold > summary:hover { color: var(--text); }
+.watch details.fold .fbody { padding: 0 0 10px; }
+.watch details.fold .fbody .brain { margin-top: 0; }
+.watch .brain.slim { padding: 4px 8px; margin-top: 8px; }
+.watch.wc .actions { margin-top: auto; padding-top: 8px; border-top: none; }
+.watch.wc .actions .deepbtn { margin-left: 0; }
+h2.wgh { margin: 18px 0 10px; font-size: 16px; }
+h2.wgh small { font-weight: 400; font-size: 12.5px; }
+.watchgrid { grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); align-items: start; }
+@media (max-width: 560px) { .watchgrid { grid-template-columns: 1fr; } }
