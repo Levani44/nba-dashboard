@@ -657,7 +657,7 @@ function brainBox(t) {
 /* ---- compact watch page (Levan 2026-12-16: page was too cluttered) ----
    key info first (player, stat, brain pick: side + line + decimal odds, result), everything else in folded sections */
 const wOpen = new Set();   // folded sections the user opened, kept across re-renders
-const sec = (title, body) => (body ? `<div class="sec"><h3>${title}</h3>${body}</div>` : "");
+const sec = (title, body) => (body ? `<div class="sec">${title ? `<h3>${title}</h3>` : ""}${body}</div>` : "");
 const fold = (key, title, body, open) => body ? `<details class="fold" data-k="${esc(key)}" ${open || wOpen.has(key) ? "open" : ""}><summary>${title}</summary><div class="fbody">${body}</div></details>` : "";
 /* the brain's call for the next game as one pill: ▲ მეტი 13.5 · 1.85 */
 function pickPill(outlook, line, bet, none = "არ ღირს") {
@@ -702,7 +702,7 @@ function watchFull(t) {
     ${t.note ? `<div class="note">📝 ${esc(t.note)}</div>` : ""}
     ${cmts.length ? `<div class="note">💬 <b>${esc(cmts[cmts.length - 1].author)}:</b> ${esc(cmts[cmts.length - 1].body)}</div>` : ""}
     <div class="folds">
-      ${sec("🧠 ტვინის ანალიზი", brainBox(t))}
+      ${sec("", brainBox(t))}
       ${sec(`🏀 თამაშები სიგნალის შემდეგ${games.length ? ` (${games.length})` : ""} · ინფო`, `<p class="muted"><span title="სიგნალი პირველად გამოჩნდა">📅 სიგნალი ${esc(sigDate(a.created_at))}${a.created_at ? ` (${Math.max(0, Math.floor((Date.now() - new Date(a.created_at)) / 864e5))} დღის წინ)` : ""}</span> · ${up ? "▲ მატება" : "▼ კლება"} · მონიშნა ${esc(t.added_by || "")} ${fmtDate(t.created_at)}</p>${a.conclusion && a.status === "concluded" ? `<p>${esc(a.conclusion)}</p>` : ""}` + (followTbl || `<p class="muted">${f.evaluated_at ? "სიგნალის შემდეგ გუნდს ჯერ არ უთამაშია." : "პირველი შედეგები ყოველდღიური 15:00-ის გაშვების შემდეგ გამოჩნდება."}</p>`) + mline)}
       ${t.obs.length ? fold(k + "o", `📓 შენიშვნები${nb.length ? ` · ${nb.length} საყურადღებო` : ""} · ჟურნალი (${t.obs.length})`, `${nb.length ? `<div class="feed">${nb.slice(0, 6).map(obsLine).join("")}</div><h3>სრული ჟურნალი</h3>` : ""}<div class="feed">${t.obs.map(obsLine).join("")}</div>`) : ""}
       ${sec(`💬 კომენტარები (${cmts.length})`, `<div class="comments">${cmts.map((c) => `<div class="cmt"><b>${esc(c.author)}</b> <small class="muted">${fmtDate(c.created_at)}</small><div>${esc(c.body)}</div></div>`).join("")}
@@ -749,7 +749,7 @@ function watchMini(t) {
   const isMin = t.stat === "minutes", games = f.games || [];
   const up = t.rule === "above_avg_streak";
   return miniCard({ key: "w" + t.id, headshot: a.headshot, name: a.name || a.details?.player_name || t.player_id,
-    sub: `${esc(a.team || "")} · <b class="statn">${esc(STAT_KA[t.stat] || t.stat)}</b> <span class="pill ${up ? "good" : "bad"} sm">${up ? "▲" : "▼"} ${num(t.baseline)}</span>`,
+    sub: `${esc(a.team || "")} · <b class="statn">${esc(STAT_KA[t.stat] || t.stat)}</b> <span class="pill ${up ? "good" : "bad"} sm" title="სიგნალი: ${up ? "მატება" : "კლება"} საშუალოდან ${num(t.baseline)}">${up ? "▲" : "▼"} საშ. ${num(t.baseline)}</span>`,
     status: pill(st[0], st[1]),
     pick: an ? `${pickPill(an.outlook, an.line, r.bet)}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + factTxt(an.actual, an.actual_minutes), GRADE[an.grade][1])}` : ""}${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b></span>` : ""}${an.next_game_date ? `<span class="muted">🗓 ${esc(gameWhen(an.next_game_date, { player: t.player_id }))}</span>` : ""}`
       : `<span class="muted">${t.auto_status === "finished" ? "დასრულდა" : "ანალიზი ჯერ არ არის"}</span>`,
