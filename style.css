@@ -303,8 +303,23 @@ details:not([open]) > summary::after { content: "▸"; }
 .watch.wc .actions .deepbtn { margin-left: 0; }
 h2.wgh { margin: 18px 0 10px; font-size: 16px; }
 h2.wgh small { font-weight: 400; font-size: 12.5px; }
-.watchgrid { display: block; columns: 340px; column-gap: 14px; }
-.watchgrid > .card { break-inside: avoid; margin-bottom: 14px; }
-@media (max-width: 560px) { .watchgrid { columns: 1; } }
+.watchgrid { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 12px; }
+@media (max-width: 560px) { .watchgrid { grid-template-columns: 1fr; } }
+/* small card → click opens the full card in the modal */
+.watch.wmini { padding: 12px 14px; cursor: pointer; display: flex; flex-direction: column; gap: 2px; transition: border-color .15s, transform .15s; }
+.watch.wmini:hover { border-color: var(--accent); transform: translateY(-1px); }
+.watch.wmini .statn { color: var(--text); font-weight: 600; }
+.watch.wmini .top > div:last-child .pill { font-size: 11px; padding: 2px 7px; white-space: nowrap; }
+.watch.wmini .who b { white-space: nowrap; }
+.watch.wmini .pill.sm { font-size: 11px; padding: 0 6px; }
+.watch.wmini .pick { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0 2px; font-size: 13px; }
+.watch.wmini .pick .pill { font-size: 13px; font-weight: 600; }
+.watch.wmini p.hl { margin: 6px 0 0; font-size: 13px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.watch.wmini .after { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; font-size: 13px; margin-top: 6px; }
+.watch.wmini .more { margin-top: auto; padding-top: 8px; text-align: right; font-size: 12px; color: var(--accent); }
+.wfull .sec { margin-top: 14px; padding-top: 10px; border-top: 1px solid var(--line); }
+.wfull .sec > h3 { margin: 0 0 8px; font-size: 14px; color: var(--text); }
+.wfull .folds { border-top: none; }
+.wfull > p.hl { -webkit-line-clamp: unset; display: block; font-size: 14px; }
 .watch.wc .top > div:last-child .pill { font-size: 11px; padding: 2px 7px; white-space: nowrap; }
 .watch.wc .who b.click { white-space: nowrap; }

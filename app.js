@@ -657,6 +657,7 @@ function brainBox(t) {
 /* ---- compact watch page (Levan 2026-12-16: page was too cluttered) ----
    key info first (player, stat, brain pick: side + line + decimal odds, result), everything else in folded sections */
 const wOpen = new Set();   // folded sections the user opened, kept across re-renders
+const sec = (title, body) => (body ? `<div class="sec"><h3>${title}</h3>${body}</div>` : "");
 const fold = (key, title, body, open) => body ? `<details class="fold" data-k="${esc(key)}" ${open || wOpen.has(key) ? "open" : ""}><summary>${title}</summary><div class="fbody">${body}</div></details>` : "";
 /* the brain's call for the next game as one pill: ▲ მეტი 13.5 · 1.85 */
 function pickPill(outlook, line, bet, none = "არ ღირს") {
@@ -669,7 +670,7 @@ function gameChips(t, isMin, max = 5) {
   return games.map((g) => g.dnp ? `<span class="gchip">${missTag("OUT", g.date, g.reason)}</span>`
     : `<span class="gchip ${g.result === "over" ? "ov" : g.result === "under" ? "un" : ""}" title="${esc(gameWhen(g.date, { player: t.player_id }))} ${g.home ? "" : "@ "}${esc(g.opp || "")}${g.line != null ? ` · ხაზი ${num(g.line)}` : ""}"><b>${num(g.value, 0)}</b>${!isMin && g.minutes != null ? ` <small class="minl">${num(g.minutes, 0)}min</small>` : ""}${g.result === "over" ? " ▲" : g.result === "under" ? " ▼" : ""}</span>`).join("");
 }
-function watchCard(t) {
+function watchFull(t) {
   const a = t.alert || {}, det = a.details || {}, f = t.follow_up || {}, games = f.games || [];
   const up = t.rule === "above_avg_streak", st = TRACK[t.auto_status] || [t.auto_status, "mute"];
   const isMin = t.stat === "minutes", an = t.analysis, r = an?.result || {}, k = `w${t.id}`;
@@ -684,7 +685,7 @@ function watchCard(t) {
           <td>${g.vs_signal ? pill(VS_SIGNAL[g.vs_signal][0], g.vs_signal === "cont" ? (up ? "good" : "bad") : g.vs_signal === "opposite" ? (up ? "bad" : "good") : "mute") : ""}</td>`}</tr>`).join("")}</tbody></table></div>
       ${!isMin && f.avg_minutes != null ? `<div class="facts"><span>⏱ წუთი: ${num(f.avg_minutes)}${f.minutes_baseline ? ` (ჩვეულებრივ ${num(f.minutes_baseline)})` : ""}</span></div>` : ""}` : "";
   const mline = lineNow || t.line_at_mark != null ? `<div class="mline">ბაზრის ხაზი: ${t.line_at_mark != null ? `<span class="muted">მონიშვნისას</span> <b>${num(t.line_at_mark)}</b>` : ""}${t.line_at_mark != null && lineNow ? ` <span class="arrow">→</span> ` : ""}${lineNow ? `<span class="muted">შემდეგი მატჩი (${esc(gameWhen(lineNow.date, { player: t.player_id }))})</span> <b>${num(lineNow.line)}</b>` : ""}</div>` : "";
-  return `<div class="card alert watch wc">
+  return `<div class="alert watch wc wfull">
     <div class="top"><div class="who">${a.headshot ? `<img class="avatar" src="${esc(a.headshot)}" alt="" loading="lazy">` : ""}
       <div><b class="click" data-player="${esc(t.player_id)}" style="cursor:pointer">${esc(a.name || det.player_name || t.player_id)}</b><small>${esc(a.team || "")} · <b class="statn">${esc(STAT_KA[t.stat] || t.stat)}</b>${a.mins?.gp != null && a.team_gp ? ` ${availPill(a.mins.gp, a.team_gp)}` : ""}</small></div></div>
       <div style="text-align:right">${pill(st[0], st[1])}</div></div>
@@ -701,17 +702,17 @@ function watchCard(t) {
     ${t.note ? `<div class="note">📝 ${esc(t.note)}</div>` : ""}
     ${cmts.length ? `<div class="note">💬 <b>${esc(cmts[cmts.length - 1].author)}:</b> ${esc(cmts[cmts.length - 1].body)}</div>` : ""}
     <div class="folds">
-      ${fold(k + "b", "🧠 ტვინის ანალიზი", brainBox(t))}
-      ${fold(k + "g", `🏀 თამაშები სიგნალის შემდეგ${games.length ? ` (${games.length})` : ""} · ინფო`, `<p class="muted"><span title="სიგნალი პირველად გამოჩნდა">📅 სიგნალი ${esc(sigDate(a.created_at))}${a.created_at ? ` (${Math.max(0, Math.floor((Date.now() - new Date(a.created_at)) / 864e5))} დღის წინ)` : ""}</span> · ${up ? "▲ მატება" : "▼ კლება"} · მონიშნა ${esc(t.added_by || "")} ${fmtDate(t.created_at)}</p>${a.conclusion && a.status === "concluded" ? `<p>${esc(a.conclusion)}</p>` : ""}` + (followTbl || `<p class="muted">${f.evaluated_at ? "სიგნალის შემდეგ გუნდს ჯერ არ უთამაშია." : "პირველი შედეგები ყოველდღიური 15:00-ის გაშვების შემდეგ გამოჩნდება."}</p>`) + mline)}
+      ${sec("🧠 ტვინის ანალიზი", brainBox(t))}
+      ${sec(`🏀 თამაშები სიგნალის შემდეგ${games.length ? ` (${games.length})` : ""} · ინფო`, `<p class="muted"><span title="სიგნალი პირველად გამოჩნდა">📅 სიგნალი ${esc(sigDate(a.created_at))}${a.created_at ? ` (${Math.max(0, Math.floor((Date.now() - new Date(a.created_at)) / 864e5))} დღის წინ)` : ""}</span> · ${up ? "▲ მატება" : "▼ კლება"} · მონიშნა ${esc(t.added_by || "")} ${fmtDate(t.created_at)}</p>${a.conclusion && a.status === "concluded" ? `<p>${esc(a.conclusion)}</p>` : ""}` + (followTbl || `<p class="muted">${f.evaluated_at ? "სიგნალის შემდეგ გუნდს ჯერ არ უთამაშია." : "პირველი შედეგები ყოველდღიური 15:00-ის გაშვების შემდეგ გამოჩნდება."}</p>`) + mline)}
       ${t.obs.length ? fold(k + "o", `📓 შენიშვნები${nb.length ? ` · ${nb.length} საყურადღებო` : ""} · ჟურნალი (${t.obs.length})`, `${nb.length ? `<div class="feed">${nb.slice(0, 6).map(obsLine).join("")}</div><h3>სრული ჟურნალი</h3>` : ""}<div class="feed">${t.obs.map(obsLine).join("")}</div>`) : ""}
-      ${fold(k + "c", `💬 კომენტარები (${cmts.length})`, `<div class="comments">${cmts.map((c) => `<div class="cmt"><b>${esc(c.author)}</b> <small class="muted">${fmtDate(c.created_at)}</small><div>${esc(c.body)}</div></div>`).join("")}
+      ${sec(`💬 კომენტარები (${cmts.length})`, `<div class="comments">${cmts.map((c) => `<div class="cmt"><b>${esc(c.author)}</b> <small class="muted">${fmtDate(c.created_at)}</small><div>${esc(c.body)}</div></div>`).join("")}
         <form class="cform" data-alert="${t.alert_id}" data-auto="0"><input name="body" placeholder="კომენტარი…" maxlength="2000" autocomplete="off"><button class="btn sm">➤</button></form></div>`)}
     </div>
     <div class="actions">${t.active && t.auto_status !== "finished" ? `<button class="chip sm deepbtn" data-deep="${t.id}" ${t.deepPending ? "disabled" : ""} title="სრული კვლევა: მეტოქის სტილი, ვინ დაიცავს, სასტარტოები, სცენარები. ~120-150k ტოკენი">${t.deepPending ? "⏳ ღრმა ანალიზი რიგშია" : "🔬 ღრმა ანალიზი"}</button>` : ""}
       <button class="chip sm" data-track="${t.alert_id}" data-on="${t.active ? 1 : 0}">${t.active ? "✕ შეწყვეტა" : "↩ განახლება"}</button></div></div>`;
 }
 /* signals the brain picked and analysed on its own (agents/watch_brain.py scout) */
-function proposalCard(x) {
+function proposalFull(x) {
   const r = x.result || {}, k = `p${x.alert_id}_${x.proposal_date}`;
   const why = x.why_picked ? `<p class="muted">რატომ აირჩია: ფორმა ხაზს ${esc(x.why_picked.gap_pct)}%-ით შორდება${x.why_picked.minutes_change_pct >= 10 ? `, წუთები ${esc(x.why_picked.minutes_change_pct)}%-ით შეიცვალა` : ""}${x.why_picked.model_edge_pct != null ? `, მოდელის შანსი ბუკმეკერისას ${x.why_picked.model_edge_pct > 0 ? "+" : ""}${esc(x.why_picked.model_edge_pct)}%-ით სცდება` : ""}</p>` : "";
   const body = `<div class="brain">${why}
@@ -724,13 +725,43 @@ function proposalCard(x) {
       ${r.strategy ? `<p><span class="muted">სტრატეგია:</span> ${esc(r.strategy)}</p>` : ""}
       ${brainBet(r)}
       <small class="muted">${x.usage ? `${fmtTok(x.usage.total)} ტოკენი` : ""}</small></div>`;
-  return `<div class="card alert watch wc"><div class="top"><div class="who">${x.headshot ? `<img class="avatar" src="${esc(x.headshot)}" alt="" loading="lazy">` : ""}
+  return `<div class="alert watch wc wfull"><div class="top"><div class="who">${x.headshot ? `<img class="avatar" src="${esc(x.headshot)}" alt="" loading="lazy">` : ""}
       <div><b class="click" data-player="${esc(x.player_id)}" style="cursor:pointer">${esc(x.name)}</b><small><b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}</small></div></div></div>
     <div class="pick">${pickPill(x.outlook, x.line, r.bet)}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + factTxt(x.actual, x.actual_minutes), GRADE[x.grade][1])}` : ""}${x.expected != null ? `<span>მოლოდინი <b>${num(x.expected)}</b></span>` : ""}</div>
     ${reviewLine(x.review) ? `<div class="brain slim">${reviewLine(x.review)}</div>` : ""}
     ${r.headline ? `<p class="hl">${esc(r.headline)}</p>` : ""}
-    <div class="folds">${fold(k, "🧠 დეტალები", body)}</div>
+    <div class="folds">${sec("🧠 დეტალები", body)}</div>
     <div class="actions"><button class="chip sm" data-track="${x.alert_id}" data-on="0">👁 დაკვირვებაში დამატება</button></div></div>`;
+}
+
+/* small card on the page: only the most important; click opens the full card (Levan 2026-12-16) */
+function miniCard(o) {
+  return `<div class="card alert watch wmini" data-open="${esc(o.key)}" title="დააჭირე სრული ინფორმაციისთვის">
+    <div class="top"><div class="who">${o.headshot ? `<img class="avatar" src="${esc(o.headshot)}" alt="" loading="lazy">` : ""}
+      <div><b>${esc(o.name)}</b><small>${o.sub}</small></div></div><div style="text-align:right">${o.status || ""}</div></div>
+    <div class="pick">${o.pick}</div>
+    ${o.hl ? `<p class="hl">${esc(o.hl)}</p>` : ""}
+    ${o.extra || ""}
+    <div class="more">სრულად ›</div></div>`;
+}
+function watchMini(t) {
+  const a = t.alert || {}, f = t.follow_up || {}, an = t.analysis, r = an?.result || {}, st = TRACK[t.auto_status] || [t.auto_status, "mute"];
+  const isMin = t.stat === "minutes", games = f.games || [];
+  const up = t.rule === "above_avg_streak";
+  return miniCard({ key: "w" + t.id, headshot: a.headshot, name: a.name || a.details?.player_name || t.player_id,
+    sub: `${esc(a.team || "")} · <b class="statn">${esc(STAT_KA[t.stat] || t.stat)}</b> <span class="pill ${up ? "good" : "bad"} sm">${up ? "▲" : "▼"} ${num(t.baseline)}</span>`,
+    status: pill(st[0], st[1]),
+    pick: an ? `${pickPill(an.outlook, an.line, r.bet)}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + factTxt(an.actual, an.actual_minutes), GRADE[an.grade][1])}` : ""}${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b></span>` : ""}${an.next_game_date ? `<span class="muted">🗓 ${esc(gameWhen(an.next_game_date, { player: t.player_id }))}</span>` : ""}`
+      : `<span class="muted">${t.auto_status === "finished" ? "დასრულდა" : "ანალიზი ჯერ არ არის"}</span>`,
+    hl: r.headline,
+    extra: games.length ? `<div class="after"><small class="muted">შემდეგ:</small> ${gameChips(t, isMin, 4)}${(a.comments || []).length ? ` <small class="muted">💬 ${(a.comments || []).length}</small>` : ""}</div>` : "" });
+}
+function proposalMini(x) {
+  const r = x.result || {};
+  return miniCard({ key: `p${x.alert_id}_${x.proposal_date}`, headshot: x.headshot, name: x.name,
+    sub: `<b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}`,
+    pick: `${pickPill(x.outlook, x.line, r.bet)}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + factTxt(x.actual, x.actual_minutes), GRADE[x.grade][1])}` : ""}${x.expected != null ? `<span>მოლოდინი <b>${num(x.expected)}</b></span>` : ""}`,
+    hl: r.headline });
 }
 /* groups on "my watch" tab: brain has a side → no call yet / skip → finished */
 const wGroup = (t) => (t.auto_status === "finished" || !t.active ? 2 : ["over", "under"].includes(t.analysis?.outlook) ? 0 : 1);
@@ -742,36 +773,47 @@ async function watchView() {
   const tab = warch ? "arch" : wtab;
   const items = d.items.slice().sort((a, b) => wGroup(a) - wGroup(b) || (statRank(a.stat) - statRank(b.stat)));
   const tabs = [["mine", `👁 ჩემი${d.items.length && !warch ? ` (${d.items.length})` : ""}`], ["prop", `💡 შეთავაზებები${d.proposals?.length ? ` (${d.proposals.length})` : ""}`], ["feed", `🧠 შენიშვნები${d.feed?.length ? ` (${d.feed.length})` : ""}`], ["arch", "🗄 არქივი"]];
-  const grid = (list) => `<div class="grid watchgrid">${list.map(watchCard).join("")}</div>`;
+  const grid = (list) => `<div class="grid watchgrid">${list.map(watchMini).join("")}</div>`;
   let body;
   if (tab === "mine" || tab === "arch") {
     body = !items.length ? `<div class="card empty">${warch ? "არქივი ცარიელია" : "ჯერ არაფერია მონიშნული. გვერდზე „სიგნალები“ დააჭირე ღილაკს „👁 დაკვირვება“ ან დაწერე კომენტარი, და სიგნალი აქ გამოჩნდება."}</div>`
       : warch ? grid(items) : W_GROUPS.map((g, i) => { const l = items.filter((t) => wGroup(t) === i); return l.length ? `<h2 class="wgh">${g[0]} <small class="muted">${l.length} · ${g[1]}</small></h2>${grid(l)}` : ""; }).join("");
   } else if (tab === "prop") {
-    body = d.proposals?.length ? `<p class="muted" style="margin:0 0 10px">ტვინმა თვითონ აარჩია, ბოლო 3 დღე. მოგწონს? დაამატე დაკვირვებაში.</p><div class="grid watchgrid">${d.proposals.map(proposalCard).join("")}</div>` : `<div class="card empty">შეთავაზებები ჯერ არ არის</div>`;
+    body = d.proposals?.length ? `<p class="muted" style="margin:0 0 10px">ტვინმა თვითონ აარჩია, ბოლო 3 დღე. მოგწონს? დაამატე დაკვირვებაში.</p><div class="grid watchgrid">${d.proposals.map(proposalMini).join("")}</div>` : `<div class="card empty">შეთავაზებები ჯერ არ არის</div>`;
   } else {
     body = d.feed?.length ? `<div class="card"><p class="muted" style="margin:0 0 8px">ბოლო 7 დღე, ყველა მონიშნული მოთამაშე</p><div class="feed">${d.feed.map(obsLine).join("")}</div></div>` : `<div class="card empty">ბოლო 7 დღეში შენიშვნები არ არის</div>`;
   }
   view.innerHTML = `
     <div class="head"><div><h1>დაკვირვება</h1><p class="sub">მონიშნული სიგნალები, ტვინის არჩევანი და რა მოხდა მათ შემდეგ.${!warch && d.brain?.runs ? ` <small>🧠 დღეს ${fmtTok(d.brain.tokens_today)} ტოკენი · 30 დღეში ${fmtTok(d.brain.tokens_30d)} (${d.brain.analysed_30d} ანალიზი)${d.brain.record && d.brain.record.won + d.brain.record.lost ? ` · ✓ ${d.brain.record.won} / ✗ ${d.brain.record.lost}` : ""}</small>` : ""}</p></div>
       <div class="toolbar"><div class="chips">${tabs.map(([id, l]) => `<button class="chip ${tab === id ? "on" : ""}" data-wtab="${id}">${l}</button>`).join("")}</div>
-        ${tab === "mine" || tab === "arch" ? `<button class="chip sm" id="wfold" title="ყველა დეტალის გაშლა / აკეცვა">↕ ყველას გაშლა</button>` : ""}</div></div>
+</div></div>
     ${body}`;
   view.querySelectorAll("[data-wtab]").forEach((b) => (b.onclick = () => {
     const id = b.dataset.wtab; warch = id === "arch";
     if (!warch) { wtab = id; localStorage.setItem("wtab", id); }
     watchView();
   }));
-  view.querySelectorAll("details.fold").forEach((el) => el.addEventListener("toggle", () => { el.open ? wOpen.add(el.dataset.k) : wOpen.delete(el.dataset.k); }));
-  const wf = $("#wfold");
-  if (wf) wf.onclick = () => { const all = [...view.querySelectorAll("details.fold")], open = !all.every((x) => x.open); all.forEach((x) => (x.open = open)); wf.textContent = open ? "↕ ყველას აკეცვა" : "↕ ყველას გაშლა"; };
-  bindAlertActions(view, watchView);
-  view.querySelectorAll("[data-deep]").forEach((b) => (b.onclick = async () => {
+  const full = {};
+  d.items.forEach((t) => (full["w" + t.id] = () => watchFull(t)));
+  (d.proposals || []).forEach((x) => (full[`p${x.alert_id}_${x.proposal_date}`] = () => proposalFull(x)));
+  view.querySelectorAll("[data-open]").forEach((c) => (c.onclick = () => openWatch(c.dataset.open, full)));
+  if (wReopen && full[wReopen]) openWatch(wReopen, full);
+  wReopen = null;
+}
+/* full card in the modal; after an action the page reloads and the same card opens again */
+let wReopen = null;
+function openWatch(key, full) {
+  if (!full[key]) return;
+  modal(full[key]());
+  const mb = $("#modal-body"), again = () => { wReopen = key; $("#modal").hidden = true; watchView(); };
+  mb.querySelectorAll("details.fold").forEach((el) => el.addEventListener("toggle", () => { el.open ? wOpen.add(el.dataset.k) : wOpen.delete(el.dataset.k); }));
+  bindAlertActions(mb, again);
+  mb.querySelectorAll("[data-deep]").forEach((b) => (b.onclick = async () => {
     if (!(await requireAuth())) return;
-    try { await window.NBA.brainRequest(+b.dataset.deep); toast("🔬 რიგშია: გაკეთდება შემდეგ განახლებაზე (ყოველ 2 საათში 17:00-01:00, ან 15:00)"); watchView(); }
+    try { await window.NBA.brainRequest(+b.dataset.deep); toast("🔬 რიგშია: გაკეთდება შემდეგ განახლებაზე (ყოველ 2 საათში 17:00-01:00, ან 15:00)"); again(); }
     catch (e) { toast("შეცდომა: " + e.message); }
   }));
-  view.querySelectorAll("[data-player]").forEach((b) => (b.onclick = () => openPlayer(b.dataset.player)));
+  mb.querySelectorAll("[data-player]").forEach((b) => (b.onclick = () => openPlayer(b.dataset.player)));
 }
 
 /* ---------------- Strategies (paper bets) ---------------- */
