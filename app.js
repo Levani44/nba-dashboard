@@ -681,7 +681,7 @@ function heroBox(c) {
   const big = side ? `<span class="hpick ${c.outlook}">${c.outlook === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(c.line)}</span> <span class="hstat">${esc(statKa)}</span>${o ? ` <span class="hodds">${esc(o)}</span>` : ""}`
     : `<span class="hpick none">${c.outlook ? "ფსონი არ ღირს" : "ანალიზი ჯერ არ არის"}</span>`;
   const status = GRADE[c.grade] && c.grade !== "no_call" ? pill(GRADE[c.grade][0] + factTxt(c.actual, c.actual_minutes), GRADE[c.grade][1])
-    : b.placed ? pill(b.lean ? "🎯 საცდელი ფსონი დაიდო" : "🎯 ქაღალდის ფსონი დაიდო", "good") : side && b.why_not ? pill("ფსონი არ დაიდო: " + b.why_not, "mute") : "";
+    : b.placed ? `<span title="ტვინის ქაღალდის ფსონი">${pill(b.lean ? "🎯 საცდელი ფსონი დაიდო" : "🎯 ქაღალდის ფსონი დაიდო", "good")}</span>` : side && b.why_not ? pill("ფსონი არ დაიდო: " + b.why_not, "mute") : "";
   const prob = r.prob ?? b.prob, conf = CONF[c.confidence];
   const tiles = [
     prob != null ? [pct(prob, 0), "ტვინის შანსი", prob >= 0.6 ? "good" : prob < 0.5 ? "bad" : ""] : null,
@@ -763,7 +763,7 @@ function watchFull(t) {
     ${cmts.length ? `<div class="note">💬 <b>${esc(cmts[cmts.length - 1].author)}:</b> ${esc(cmts[cmts.length - 1].body)}</div>` : ""}
     <div class="folds v2">
       ${an ? fold(k + "f", `🔮 რა მოქმედებს შემდეგ მატჩზე${r.forecast?.factors?.length ? ` (${r.forecast.factors.length})` : ""}`, forecastBlock(r, an.next_game_date, t.player_id)) : ""}
-      ${fold(k + "c", `📈 საშუალოს დიაგრამა`, `<div class="avgbox"><p class="muted">იტვირთება…</p></div>`, true)}
+      ${fold(k + "c", `📈 საშუალო თამაშიდან თამაშამდე (${esc(STAT_KA[t.stat] || t.stat)})`, `<div class="avgbox"><p class="muted">იტვირთება…</p></div>`, true)}
       ${fold(k + "b", `🧠 სრული ანალიზი`, tConcl(t) + (r.headline ? `<p class="hl">${esc(r.headline)}</p>` : "") + brainBox(t))}
       ${fold(k + "g", `🏀 თამაშები სიგნალის შემდეგ${games.length ? ` (${games.length})` : ""} · ინფო`, `<p class="muted"><span title="სიგნალი პირველად გამოჩნდა">📅 სიგნალი ${esc(sigDate(a.created_at))}${a.created_at ? ` (${Math.max(0, Math.floor((Date.now() - new Date(a.created_at)) / 864e5))} დღის წინ)` : ""}</span> · ${up ? "▲ მატება" : "▼ კლება"} · მონიშნა ${esc(t.added_by || "")} ${fmtDate(t.created_at)}</p>${a.conclusion && a.status === "concluded" ? `<p>${esc(a.conclusion)}</p>` : ""}` + (followTbl || `<p class="muted">${f.evaluated_at ? "სიგნალის შემდეგ გუნდს ჯერ არ უთამაშია." : "პირველი შედეგები ყოველდღიური 15:00-ის გაშვების შემდეგ გამოჩნდება."}</p>`))}
       ${t.obs.length ? fold(k + "o", `📓 შენიშვნები${nb.length ? ` · ${nb.length} საყურადღებო` : ""} · ჟურნალი (${t.obs.length})`, `${nb.length ? `<div class="feed">${nb.slice(0, 6).map(obsLine).join("")}</div><h3>სრული ჟურნალი</h3>` : ""}<div class="feed">${t.obs.map(obsLine).join("")}</div>`) : ""}
@@ -796,7 +796,7 @@ function proposalFull(x) {
     ${reviewLine(x.review) ? `<div class="brain slim">${reviewLine(x.review)}</div>` : ""}
     <div class="folds v2">
       ${fold(k + "f", `🔮 რა მოქმედებს შემდეგ მატჩზე${r.forecast?.factors?.length ? ` (${r.forecast.factors.length})` : ""}`, forecastBlock(r, x.next_game_date || x.proposal_date, x.player_id))}
-      ${fold(k + "b", "🧠 სრული ანალიზი", pConcl(x) + (r.headline ? `<p class="hl">${esc(r.headline)}</p>` : "") + body)}
+      ${fold(k + "b", "🧠 დეტალები · სრული ანალიზი", pConcl(x) + (r.headline ? `<p class="hl">${esc(r.headline)}</p>` : "") + body)}
     </div>
     <div class="actions"><button class="chip sm" data-track="${x.alert_id}" data-on="0">👁 დაკვირვებაში დამატება</button></div></div>`;
 }
