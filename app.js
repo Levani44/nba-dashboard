@@ -691,6 +691,7 @@ function watchFull(t) {
       <div style="text-align:right">${pill(st[0], st[1])}</div></div>
     ${an ? forecastBlock(r, an.next_game_date, t.player_id) : ""}
     ${tConcl(t)}
+    <div class="sec"><h3>📈 საშუალო თამაშიდან თამაშამდე (${esc(STAT_KA[t.stat] || t.stat)})</h3><div class="avgbox"><p class="muted">იტვირთება…</p></div></div>
     <div class="pick">${an ? `${pickPill(an.outlook, an.line, r.bet)}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + factTxt(an.actual, an.actual_minutes), GRADE[an.grade][1])}` : ""}
         ${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b></span>` : ""}
         ${an.next_game_date ? `<span class="muted">🗓 ${esc(gameWhen(an.next_game_date, { player: t.player_id }))}</span>` : ""}
@@ -814,6 +815,41 @@ function forecastBlock(r, date, player) {
     ${fs.map((x) => { const e = FX[x.effect] || FX["0"]; return `<div class="fr"><span class="fe ${e[1]}">${e[0]}</span><span><b>${esc(x.k)}:</b> ${esc(x.text)}</span></div>`; }).join("")}
     ${verdict ? `<div class="fv">⇒ ${esc(verdict)}</div>` : ""}</div>`;
 }
+
+/* 📈 how the average moved game by game (Levan 2026-12-17, inside the opened card): bars = each game (red minutes under),
+   solid line = season average up to that game, orange line = average of the last N games, dashed = market line now */
+function avgChart(log, stat, win, sigDay, line) {
+  const g = (log || []).filter((r) => !r.did_not_play && +r.minutes > 0 && r[stat] != null);
+  if (g.length < 3) return `<p class="muted">ამ სეზონში ჯერ ცოტა თამაშია დიაგრამისთვის.</p>`;
+  const v = g.map((r) => Number(r[stat]) || 0), n = v.length, N = win || 3;
+  const cum = v.map((_, i) => v.slice(0, i + 1).reduce((a, b) => a + b, 0) / (i + 1));
+  const roll = v.map((_, i) => (i + 1 >= N ? v.slice(i + 1 - N, i + 1).reduce((a, b) => a + b, 0) / N : null));
+  const W = 900, H = 230, L = 30, R = 10, T = 12, B = 42, hi = Math.max(...v, line || 0, 1) * 1.1;
+  const bw = (W - L - R) / n, x = (i) => L + bw * i + bw / 2, y = (val) => T + (H - T - B) * (1 - val / hi);
+  const path = (arr) => arr.map((val, i) => (val == null ? "" : `${arr[i - 1] == null ? "M" : "L"}${x(i).toFixed(1)},${y(val).toFixed(1)}`)).join("");
+  const si = sigDay ? g.findIndex((r) => String(r.date) >= String(sigDay).slice(0, 10)) : -1;
+  const ticks = [0, hi / 2, hi].map((t) => `<text x="${L - 4}" y="${y(t) + 3}" text-anchor="end">${num(t, 0)}</text>`).join("");
+  return `<svg class="chart avgc" viewBox="0 0 ${W} ${H}" style="width:100%;height:auto">${ticks}
+    ${v.map((val, i) => `<rect class="bar" x="${(x(i) - bw * 0.35).toFixed(1)}" width="${(bw * 0.7).toFixed(1)}" y="${y(val).toFixed(1)}" height="${(y(0) - y(val)).toFixed(1)}" opacity=".35"><title>${esc(dmOf(g[i].date))} ${g[i].home ? "" : "@"}${esc(g[i].opp || "")}: ${num(val, 0)} (${num(g[i].minutes, 0)} წუთი) · სეზონის საშ. ${num(cum[i])}${roll[i] != null ? ` · ბოლო ${N}: ${num(roll[i])}` : ""}</title></rect>
+      <text x="${x(i).toFixed(1)}" y="${H - B + 12}" text-anchor="middle">${num(val, 0)}</text><text class="min" x="${x(i).toFixed(1)}" y="${H - B + 22}" text-anchor="middle">${num(g[i].minutes, 0)}min</text>
+      ${i % Math.ceil(n / 12) === 0 ? `<text x="${x(i).toFixed(1)}" y="${H - 6}" text-anchor="middle">${esc(dmOf(g[i].date))}</text>` : ""}`).join("")}
+    ${line != null ? `<line x1="${L}" x2="${W - R}" y1="${y(line)}" y2="${y(line)}" stroke="var(--warn)" stroke-dasharray="5 4"/><text x="${W - R}" y="${y(line) - 3}" text-anchor="end" style="fill:var(--warn)">ხაზი ${num(line)}</text>` : ""}
+    ${si > 0 ? `<line x1="${(x(si) - bw / 2).toFixed(1)}" x2="${(x(si) - bw / 2).toFixed(1)}" y1="${T}" y2="${H - B}" stroke="var(--muted)" stroke-dasharray="2 3"/><text x="${(x(si) - bw / 2 + 3).toFixed(1)}" y="${T + 8}">სიგნალი</text>` : ""}
+    <path d="${path(cum)}" fill="none" stroke="var(--info)" stroke-width="2.4"/>
+    <path d="${path(roll)}" fill="none" stroke="var(--accent)" stroke-width="2"/>
+    ${[cum, roll].map((arr, k) => arr.map((val, i) => (val == null ? "" : `<circle cx="${x(i).toFixed(1)}" cy="${y(val).toFixed(1)}" r="2.2" fill="${k ? "var(--accent)" : "var(--info)"}"/>`)).join("")).join("")}
+  </svg><div class="avgleg"><span><i style="background:var(--info)"></i>სეზონის საშუალო (იმ თამაშამდე) ${num(cum[n - 1])}</span><span><i style="background:var(--accent)"></i>ბოლო ${N} თამაშის საშუალო ${num(roll[n - 1])}</span>${line != null ? `<span><i style="background:var(--warn)"></i>ბაზრის ხაზი ${num(line)}</span>` : ""}<span class="muted">სვეტი = თამაშის შედეგი, ქვემოთ წითლად წუთები</span></div>`;
+}
+async function fillAvgChart(root, t) {
+  const box = root.querySelector(".avgbox");
+  if (!box) return;
+  try {
+    const d = await api(`/api/player/${t.player_id}`);
+    const f = t.follow_up || {}, a = t.alert || {};
+    const line = f.next_line?.line ?? a.prop?.line ?? t.analysis?.line ?? null;
+    box.innerHTML = avgChart(d.log, t.stat, t.window_games || 3, a.details?.window_start || a.created_at, line);
+  } catch (e) { box.innerHTML = `<p class="muted">დიაგრამა ვერ ჩაიტვირთა: ${esc(e.message)}</p>`; }
+}
 /* small card on the page: only the most important; click opens the full card (Levan 2026-12-16) */
 function miniCard(o) {
   return `<div class="card alert watch wmini" data-open="${esc(o.key)}" title="დააჭირე სრული ინფორმაციისთვის">
@@ -890,7 +926,7 @@ async function watchView() {
     watchView();
   }));
   const full = {};
-  d.items.forEach((t) => (full["w" + t.id] = () => watchFull(t)));
+  d.items.forEach((t) => { full["w" + t.id] = () => watchFull(t); full["w" + t.id].t = t; });
   (d.proposals || []).forEach((x) => (full[`p${x.alert_id}_${x.proposal_date}`] = () => proposalFull(x)));
   view.querySelectorAll("[data-open]").forEach((c) => (c.onclick = () => openWatch(c.dataset.open, full)));
   if (wReopen && full[wReopen]) openWatch(wReopen, full);
@@ -901,6 +937,7 @@ let wReopen = null;
 function openWatch(key, full) {
   if (!full[key]) return;
   modal(full[key]());
+  if (full[key].t) fillAvgChart($("#modal-body"), full[key].t);
   const mb = $("#modal-body"), again = () => { wReopen = key; $("#modal").hidden = true; watchView(); };
   mb.querySelectorAll("details.fold").forEach((el) => el.addEventListener("toggle", () => { el.open ? wOpen.add(el.dataset.k) : wOpen.delete(el.dataset.k); }));
   bindAlertActions(mb, again);

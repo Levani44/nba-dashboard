@@ -344,3 +344,6 @@ h2.wgh small { font-weight: 400; font-size: 12.5px; }
 .wmini .fcast .fr > span:last-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .edge { font-size: 12px; white-space: nowrap; }
 .edge.ok { color: var(--good); } .edge.no { color: var(--warn); }
+.avgc text { font-size: 9px; }
+.avgleg { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; margin-top: 4px; }
+.avgleg i { display: inline-block; width: 14px; height: 3px; vertical-align: middle; margin-right: 5px; }
