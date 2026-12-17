@@ -790,8 +790,9 @@ function miniCard(o) {
   return `<div class="card alert watch wmini" data-open="${esc(o.key)}" title="დააჭირე სრული ინფორმაციისთვის">
     <div class="top"><div class="who">${o.headshot ? `<img class="avatar" src="${esc(o.headshot)}" alt="" loading="lazy">` : ""}
       <div><b>${esc(o.name)}</b><small>${o.sub}</small></div></div><div style="text-align:right">${o.status || ""}</div></div>
-    ${o.concl || ""}
     ${o.pick ? `<div class="pick">${o.pick}</div>` : ""}
+    ${o.hl ? `<p class="hl">${esc(o.hl)}</p>` : ""}
+    ${o.concl || ""}
     ${o.extra || ""}
     <div class="more">სრულად ›</div></div>`;
 }
@@ -802,7 +803,9 @@ function watchMini(t) {
   return miniCard({ key: "w" + t.id, headshot: a.headshot, name: a.name || a.details?.player_name || t.player_id,
     sub: `${esc(a.team || "")} · <b class="statn">${esc(STAT_KA[t.stat] || t.stat)}</b> <span class="pill ${up ? "good" : "bad"} sm" title="სიგნალი: ${up ? "მატება" : "კლება"} საშუალოდან ${num(t.baseline)}">${up ? "▲" : "▼"} საშ. ${num(t.baseline)}</span>`,
     status: pill(st[0], st[1]),
-    pick: an?.expected != null ? `<span class="muted">მოლოდინი <b>${num(an.expected)}</b> · ხაზი ${an.line != null ? num(an.line) : "–"}</span>` : "",
+    pick: an ? `${pickPill(an.outlook, an.line, r.bet)}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + factTxt(an.actual, an.actual_minutes), GRADE[an.grade][1])}` : ""}${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b></span>` : ""}${an.next_game_date ? `<span class="muted">🗓 ${esc(gameWhen(an.next_game_date, { player: t.player_id }))}</span>` : ""}`
+      : `<span class="muted">${t.auto_status === "finished" ? "დასრულდა" : "ანალიზი ჯერ არ არის"}</span>`,
+    hl: r.headline,
     concl: tConcl(t),
     extra: games.length ? `<div class="after"><small class="muted">შემდეგ:</small> ${gameChips(t, isMin, 4)}${(a.comments || []).length ? ` <small class="muted">💬 ${(a.comments || []).length}</small>` : ""}</div>` : "" });
 }
@@ -810,7 +813,8 @@ function proposalMini(x) {
   const r = x.result || {};
   return miniCard({ key: `p${x.alert_id}_${x.proposal_date}`, headshot: x.headshot, name: x.name,
     sub: `<b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}`,
-    pick: x.expected != null ? `<span class="muted">მოლოდინი <b>${num(x.expected)}</b> · ხაზი ${x.line != null ? num(x.line) : "–"}</span>` : "",
+    pick: `${pickPill(x.outlook, x.line, r.bet)}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + factTxt(x.actual, x.actual_minutes), GRADE[x.grade][1])}` : ""}${x.expected != null ? `<span>მოლოდინი <b>${num(x.expected)}</b></span>` : ""}`,
+    hl: r.headline,
     concl: pConcl(x) });
 }
 /* groups on "my watch" tab: brain has a side → no call yet / skip → finished */
