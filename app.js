@@ -748,6 +748,7 @@ function watchFull(t) {
     <div class="top"><div class="who">${a.headshot ? `<img class="avatar" src="${esc(a.headshot)}" alt="" loading="lazy">` : ""}
       <div><b class="click" data-player="${esc(t.player_id)}" style="cursor:pointer">${esc(a.name || det.player_name || t.player_id)}</b><small>${esc(a.team || "")} · <b class="statn">${esc(STAT_KA[t.stat] || t.stat)}</b>${a.mins?.gp != null && a.team_gp ? ` ${availPill(a.mins.gp, a.team_gp)}` : ""}</small></div></div>
       <div style="text-align:right">${pill(st[0], st[1])}</div></div>
+    <div class="ptop"><p class="muted">იტვირთება…</p></div>
     ${heroBox({ outlook: an?.outlook, line: an?.line, bet: r.bet, grade: an?.grade, actual: an?.actual, actual_minutes: an?.actual_minutes,
       expected: an?.expected, confidence: an?.confidence, date: an?.next_game_date, player: t.player_id, stat: t.stat, r })}
     ${!an ? `<p class="muted">${t.auto_status === "finished" ? "დაკვირვება დასრულდა, ტვინი აღარ აანალიზებს" : "ტვინის ანალიზი ჯერ არ არის"}</p>` : ""}
@@ -789,6 +790,7 @@ function proposalFull(x) {
       <small class="muted">${x.usage ? `${fmtTok(x.usage.total)} ტოკენი` : ""}</small></div>`;
   return `<div class="alert watch wc wfull"><div class="top"><div class="who">${x.headshot ? `<img class="avatar" src="${esc(x.headshot)}" alt="" loading="lazy">` : ""}
       <div><b class="click" data-player="${esc(x.player_id)}" style="cursor:pointer">${esc(x.name)}</b><small><b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}</small></div></div></div>
+    <div class="ptop"><p class="muted">იტვირთება…</p></div>
     ${heroBox({ outlook: x.outlook, line: x.line, bet: r.bet, grade: x.grade, actual: x.actual, actual_minutes: x.actual_minutes,
       expected: x.expected, confidence: x.confidence, date: x.next_game_date || x.proposal_date, player: x.player_id, stat: x.stat, r })}
     ${whyBox(r)}
@@ -902,11 +904,30 @@ function avgChart(log, stat, win, sigDay, line) {
     ${[cum, roll].map((arr, k) => arr.map((val, i) => (val == null ? "" : `<circle cx="${x(i).toFixed(1)}" cy="${y(val).toFixed(1)}" r="2.2" fill="${k ? "var(--accent)" : "var(--info)"}"/>`)).join("")).join("")}
   </svg><div class="avgleg"><span><i style="background:var(--info)"></i>სეზონის საშუალო (იმ თამაშამდე) ${num(cum[n - 1])}</span><span><i style="background:var(--accent)"></i>ბოლო ${N} თამაშის საშუალო ${num(roll[n - 1])}</span>${line != null ? `<span><i style="background:var(--warn)"></i>ბაზრის ხაზი ${num(line)}</span>` : ""}<span class="muted">სვეტი = თამაშის შედეგი, ქვემოთ წითლად წუთები</span></div>`;
 }
+/* player's season numbers + "form by game" chart with stat buttons, same as the player page (Levan 2026-12-17: wanted on the signal card too) */
+function playerTop(d, key) {
+  const a = d.avg || {};
+  return `<div class="statline">${[["თამაში", d.team_gp ? `<span class="${"av-" + (availCls(a.gp ?? 0, d.team_gp) || "")}" title="${esc(availTip[availCls(a.gp ?? 0, d.team_gp)] || "")}">${a.gp ?? 0}/${d.team_gp}</span>` : a.gp], ["PTS", num(a.points)], ["MIN", num(a.minutes)], ["REB", num(a.rebounds)], ["AST", num(a.assists)], ["STL", num(a.steals)], ["BLK", num(a.blocks)], ["3PM", num(a.fg3m)], ["FG%", num(a.fg_pct)], ["3P%", num(a.fg3_pct)]]
+      .map(([l, v]) => `<div><b>${v ?? "–"}</b><small>${l}</small></div>`).join("")}</div>
+    <div class="toolbar" style="justify-content:space-between"><h3 style="margin:0">ფორმა თამაშების მიხედვით</h3>
+      <div class="chips pkeys">${Object.entries(STAT_KA).map(([k, l]) => `<button class="chip ${k === key ? "on" : ""}" data-k="${k}">${l}</button>`).join("")}</div></div>
+    <div class="pchart mt"></div><p class="muted" style="margin:4px 0 0">წყვეტილი ხაზი = სეზონის საშუალო</p>`;
+}
+function fillPlayerTop(root, d, stat) {
+  const box = root.querySelector(".ptop");
+  if (!box) return;
+  let key = STAT_KA[stat] ? stat : "points";
+  box.innerHTML = playerTop(d, key);
+  const draw = () => { box.querySelector(".pchart").innerHTML = barChart(d.log, key, (d.avg || {})[key]); };
+  draw();
+  box.querySelectorAll(".pkeys [data-k]").forEach((b) => (b.onclick = () => { key = b.dataset.k; box.querySelectorAll(".pkeys .chip").forEach((c) => c.classList.toggle("on", c === b)); draw(); }));
+}
 async function fillAvgChart(root, t) {
   const box = root.querySelector(".avgbox");
   if (!box) return;
   try {
     const d = await api(`/api/player/${t.player_id}`);
+    try { fillPlayerTop(root, d, t.stat); } catch (e) { const pt = root.querySelector(".ptop"); if (pt) pt.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }
     const f = t.follow_up || {}, a = t.alert || {};
     const line = f.next_line?.line ?? a.prop?.line ?? t.analysis?.line ?? null;
     box.innerHTML = avgChart(d.log, t.stat, t.window_games || 3, a.details?.window_start || a.created_at, line);
@@ -989,7 +1010,7 @@ async function watchView() {
   }));
   const full = {};
   d.items.forEach((t) => { full["w" + t.id] = () => watchFull(t); full["w" + t.id].t = t; });
-  (d.proposals || []).forEach((x) => (full[`p${x.alert_id}_${x.proposal_date}`] = () => proposalFull(x)));
+  (d.proposals || []).forEach((x) => { const pk = `p${x.alert_id}_${x.proposal_date}`; full[pk] = () => proposalFull(x); full[pk].px = x; });
   view.querySelectorAll("[data-open]").forEach((c) => (c.onclick = () => openWatch(c.dataset.open, full)));
   if (wReopen && full[wReopen]) openWatch(wReopen, full);
   wReopen = null;
@@ -1000,6 +1021,8 @@ function openWatch(key, full) {
   if (!full[key]) return;
   modal(full[key]());
   if (full[key].t) fillAvgChart($("#modal-body"), full[key].t);
+  if (full[key].px) { const x = full[key].px, root = $("#modal-body");
+    api(`/api/player/${x.player_id}`).then((d) => fillPlayerTop(root, d, x.stat)).catch((e) => { const pt = root.querySelector(".ptop"); if (pt) pt.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }); }
   const mb = $("#modal-body"), again = () => { wReopen = key; $("#modal").hidden = true; watchView(); };
   mb.querySelectorAll("details.fold").forEach((el) => el.addEventListener("toggle", () => { el.open ? wOpen.add(el.dataset.k) : wOpen.delete(el.dataset.k); }));
   bindAlertActions(mb, again);
