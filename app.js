@@ -689,6 +689,7 @@ function watchFull(t) {
     <div class="top"><div class="who">${a.headshot ? `<img class="avatar" src="${esc(a.headshot)}" alt="" loading="lazy">` : ""}
       <div><b class="click" data-player="${esc(t.player_id)}" style="cursor:pointer">${esc(a.name || det.player_name || t.player_id)}</b><small>${esc(a.team || "")} · <b class="statn">${esc(STAT_KA[t.stat] || t.stat)}</b>${a.mins?.gp != null && a.team_gp ? ` ${availPill(a.mins.gp, a.team_gp)}` : ""}</small></div></div>
       <div style="text-align:right">${pill(st[0], st[1])}</div></div>
+    ${tConcl(t)}
     <div class="pick">${an ? `${pickPill(an.outlook, an.line, r.bet)}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + factTxt(an.actual, an.actual_minutes), GRADE[an.grade][1])}` : ""}
         ${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b></span>` : ""}
         ${an.next_game_date ? `<span class="muted">🗓 ${esc(gameWhen(an.next_game_date, { player: t.player_id }))}</span>` : ""}
@@ -727,6 +728,7 @@ function proposalFull(x) {
       <small class="muted">${x.usage ? `${fmtTok(x.usage.total)} ტოკენი` : ""}</small></div>`;
   return `<div class="alert watch wc wfull"><div class="top"><div class="who">${x.headshot ? `<img class="avatar" src="${esc(x.headshot)}" alt="" loading="lazy">` : ""}
       <div><b class="click" data-player="${esc(x.player_id)}" style="cursor:pointer">${esc(x.name)}</b><small><b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}</small></div></div></div>
+    ${pConcl(x)}
     <div class="pick">${pickPill(x.outlook, x.line, r.bet)}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + factTxt(x.actual, x.actual_minutes), GRADE[x.grade][1])}` : ""}${x.expected != null ? `<span>მოლოდინი <b>${num(x.expected)}</b></span>` : ""}</div>
     ${reviewLine(x.review) ? `<div class="brain slim">${reviewLine(x.review)}</div>` : ""}
     ${r.headline ? `<p class="hl">${esc(r.headline)}</p>` : ""}
@@ -734,13 +736,62 @@ function proposalFull(x) {
     <div class="actions"><button class="chip sm" data-track="${x.alert_id}" data-on="0">👁 დაკვირვებაში დამატება</button></div></div>`;
 }
 
+
+/* "📌 conclusion for the next game": one plain sentence from the brain's stored call (no extra tokens), Levan 2026-12-17 */
+const cut = (x, n) => { x = String(x || "").trim(); return x.length > n ? x.slice(0, n).replace(/\s+\S*$/, "") + "…" : x; };
+/* the "for" half of the brain's bet reason, without its label ("under-ის სასარგებლოდ:", "მომხრე:") */
+const proPart = (x) => cut(String(x || "").split(/[.;]\s*(?=(?:მთავარი |ყველაზე ძლიერი )?წინააღმდეგ)/)[0].replace(/^[^:]{0,45}:\s*/, ""), 150);
+function conclusion(c) {
+  // c: { outlook, line, bet, grade, actual, actual_minutes, date, player, stat, betReason, cancelIf, finished }
+  const b = c.bet || {}, side = c.outlook === "over" || c.outlook === "under";
+  const tip = c.date ? (window.NBA.tipOfPlayer(c.player, c.date) || null) : null;
+  const when = c.date ? gameWhen(c.date, { player: c.player }) : "";
+  const played = tip ? Date.now() > new Date(tip).getTime() + 3 * 36e5 : false;
+  const statKa = STAT_KA[c.stat] || c.stat || "";
+  if (c.finished && !c.outlook) return `<div class="concl mute">📌 დაკვირვება დასრულდა, ახალ მატჩზე დასკვნა აღარ კეთდება.</div>`;
+  if (!c.outlook) return `<div class="concl mute">📌 დასკვნა ჯერ არ არის: ტვინი შემდეგ განახლებაზე გააანალიზებს.</div>`;
+  const o = sideOdds(c.outlook, c.line, b);
+  const pickTxt = side ? `${c.outlook === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(c.line)} ${esc(statKa)}${o ? ` (${o})` : ""}` : "";
+  let head, cls;
+  if (GRADE[c.grade] && c.grade !== "no_call") {
+    head = side ? `${when}: ვაკვირდებოდით ${pickTxt}. ${GRADE[c.grade][0]}${factTxt(c.actual, c.actual_minutes)}` : `${when}: ფსონს არ ვაკვირდებოდით${factTxt(c.actual, c.actual_minutes)}`;
+    cls = side ? GRADE[c.grade][1] : "mute";
+  } else if (side) {
+    head = `${when}: ვაკვირდებით ${pickTxt}`; cls = c.outlook === "over" ? "good" : "bad";
+  } else {
+    head = `${when}: ამ მატჩზე ფსონს არ ვაკვირდებით`; cls = "mute";
+  }
+  const betTxt = side ? (b.placed ? "🎯 ქაღალდის ფსონი დაიდო" : b.why_not ? `ფსონი არ დაიდო: ${esc(b.why_not)}` : "") : (b.why_not ? `მიზეზი: ${esc(b.why_not)}` : "");
+  const why = side && c.betReason ? `<div>რატომ: ${esc(proPart(c.betReason))}</div>` : "";
+  const cancel = side && c.cancelIf && !played ? `<div class="muted">⛔ გეგმა იცვლება, თუ ${esc(cut(String(c.cancelIf).replace(/^თუ\s+/, ""), 140))}</div>` : "";
+  const wait = played && !GRADE[c.grade] ? `<div class="muted">⏳ მატჩი გავიდა, შედეგი მალე ჩაიტვირთება</div>` : "";
+  return `<div class="concl ${cls}"><b>📌 ${head}</b>${betTxt ? `<div class="cb">${betTxt}</div>` : ""}${why}${cancel}${wait}</div>`;
+}
+const tConcl = (t) => { const an = t.analysis, r = an?.result || {}; return conclusion({ outlook: an?.outlook, line: an?.line, bet: r.bet, grade: an?.grade, actual: an?.actual, actual_minutes: an?.actual_minutes,
+  date: an?.next_game_date, player: t.player_id, stat: t.stat, betReason: r.bet_reason, cancelIf: r.cancel_if, finished: t.auto_status === "finished" }); };
+const pConcl = (x) => { const r = x.result || {}; return conclusion({ outlook: x.outlook, line: x.line, bet: r.bet, grade: x.grade, actual: x.actual, actual_minutes: x.actual_minutes,
+  date: x.next_game_date || x.proposal_date, player: x.player_id, stat: x.stat, betReason: r.bet_reason, cancelIf: r.cancel_if }); };
+/* list on top of the page: every side the brain is watching for an upcoming game */
+function todayBets(items, props) {
+  const rows = [];
+  items.forEach((t) => { const an = t.analysis; if (an && ["over", "under"].includes(an.outlook) && !GRADE[an.grade]) rows.push({ key: "w" + t.id, name: t.alert?.name, stat: t.stat, outlook: an.outlook, line: an.line, bet: an.result?.bet, date: an.next_game_date, player: t.player_id, src: "" }); });
+  (props || []).forEach((x) => { if (["over", "under"].includes(x.outlook) && !GRADE[x.grade]) rows.push({ key: `p${x.alert_id}_${x.proposal_date}`, name: x.name, stat: x.stat, outlook: x.outlook, line: x.line, bet: x.result?.bet, date: x.next_game_date || x.proposal_date, player: x.player_id, src: "💡" }); });
+  const up = rows.map((r) => ({ ...r, tip: window.NBA.tipOfPlayer(r.player, r.date) })).filter((r) => !r.tip || Date.now() < new Date(r.tip).getTime() + 3 * 36e5)
+    .sort((a, b) => String(a.tip || a.date).localeCompare(String(b.tip || b.date)) || statRank(a.stat) - statRank(b.stat));
+  if (!up.length) return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით</h2><p class="muted" style="margin:0">მომავალ მატჩებზე ტვინს ჯერ არჩევანი არ აქვს.</p></div>`;
+  return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით <small class="muted" style="font-weight:400">მომავალი მატჩები · 💡 = ტვინის შეთავაზება</small></h2>
+    <div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>სტატისტიკა</th><th>ფსონი</th><th>ქაღალდზე</th></tr></thead><tbody>
+    ${up.map((r) => { const o = sideOdds(r.outlook, r.line, r.bet); return `<tr class="click" data-open="${esc(r.key)}"><td>${esc(gameWhen(r.date, { player: r.player }))}</td><td><b>${esc(r.name || "")}</b> ${r.src}</td><td>${esc(STAT_KA[r.stat] || r.stat)}</td>
+      <td>${pill(`${r.outlook === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(r.line)}${o ? ` · ${o}` : ""}`, r.outlook === "over" ? "good" : "bad")}</td><td>${r.bet?.placed ? "🎯 დაიდო" : `<small class="muted">${esc(r.bet?.why_not || "არა")}</small>`}</td></tr>`; }).join("")}
+    </tbody></table></div></div>`;
+}
 /* small card on the page: only the most important; click opens the full card (Levan 2026-12-16) */
 function miniCard(o) {
   return `<div class="card alert watch wmini" data-open="${esc(o.key)}" title="დააჭირე სრული ინფორმაციისთვის">
     <div class="top"><div class="who">${o.headshot ? `<img class="avatar" src="${esc(o.headshot)}" alt="" loading="lazy">` : ""}
       <div><b>${esc(o.name)}</b><small>${o.sub}</small></div></div><div style="text-align:right">${o.status || ""}</div></div>
-    <div class="pick">${o.pick}</div>
-    ${o.hl ? `<p class="hl">${esc(o.hl)}</p>` : ""}
+    ${o.concl || ""}
+    ${o.pick ? `<div class="pick">${o.pick}</div>` : ""}
     ${o.extra || ""}
     <div class="more">სრულად ›</div></div>`;
 }
@@ -751,17 +802,16 @@ function watchMini(t) {
   return miniCard({ key: "w" + t.id, headshot: a.headshot, name: a.name || a.details?.player_name || t.player_id,
     sub: `${esc(a.team || "")} · <b class="statn">${esc(STAT_KA[t.stat] || t.stat)}</b> <span class="pill ${up ? "good" : "bad"} sm" title="სიგნალი: ${up ? "მატება" : "კლება"} საშუალოდან ${num(t.baseline)}">${up ? "▲" : "▼"} საშ. ${num(t.baseline)}</span>`,
     status: pill(st[0], st[1]),
-    pick: an ? `${pickPill(an.outlook, an.line, r.bet)}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + factTxt(an.actual, an.actual_minutes), GRADE[an.grade][1])}` : ""}${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b></span>` : ""}${an.next_game_date ? `<span class="muted">🗓 ${esc(gameWhen(an.next_game_date, { player: t.player_id }))}</span>` : ""}`
-      : `<span class="muted">${t.auto_status === "finished" ? "დასრულდა" : "ანალიზი ჯერ არ არის"}</span>`,
-    hl: r.headline,
+    pick: an?.expected != null ? `<span class="muted">მოლოდინი <b>${num(an.expected)}</b> · ხაზი ${an.line != null ? num(an.line) : "–"}</span>` : "",
+    concl: tConcl(t),
     extra: games.length ? `<div class="after"><small class="muted">შემდეგ:</small> ${gameChips(t, isMin, 4)}${(a.comments || []).length ? ` <small class="muted">💬 ${(a.comments || []).length}</small>` : ""}</div>` : "" });
 }
 function proposalMini(x) {
   const r = x.result || {};
   return miniCard({ key: `p${x.alert_id}_${x.proposal_date}`, headshot: x.headshot, name: x.name,
     sub: `<b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}`,
-    pick: `${pickPill(x.outlook, x.line, r.bet)}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + factTxt(x.actual, x.actual_minutes), GRADE[x.grade][1])}` : ""}${x.expected != null ? `<span>მოლოდინი <b>${num(x.expected)}</b></span>` : ""}`,
-    hl: r.headline });
+    pick: x.expected != null ? `<span class="muted">მოლოდინი <b>${num(x.expected)}</b> · ხაზი ${x.line != null ? num(x.line) : "–"}</span>` : "",
+    concl: pConcl(x) });
 }
 /* groups on "my watch" tab: brain has a side → no call yet / skip → finished */
 const wGroup = (t) => (t.auto_status === "finished" || !t.active ? 2 : ["over", "under"].includes(t.analysis?.outlook) ? 0 : 1);
@@ -777,7 +827,7 @@ async function watchView() {
   let body;
   if (tab === "mine" || tab === "arch") {
     body = !items.length ? `<div class="card empty">${warch ? "არქივი ცარიელია" : "ჯერ არაფერია მონიშნული. გვერდზე „სიგნალები“ დააჭირე ღილაკს „👁 დაკვირვება“ ან დაწერე კომენტარი, და სიგნალი აქ გამოჩნდება."}</div>`
-      : warch ? grid(items) : W_GROUPS.map((g, i) => { const l = items.filter((t) => wGroup(t) === i); return l.length ? `<h2 class="wgh">${g[0]} <small class="muted">${l.length} · ${g[1]}</small></h2>${grid(l)}` : ""; }).join("");
+      : warch ? grid(items) : todayBets(items, d.proposals) + W_GROUPS.map((g, i) => { const l = items.filter((t) => wGroup(t) === i); return l.length ? `<h2 class="wgh">${g[0]} <small class="muted">${l.length} · ${g[1]}</small></h2>${grid(l)}` : ""; }).join("");
   } else if (tab === "prop") {
     body = d.proposals?.length ? `<p class="muted" style="margin:0 0 10px">ტვინმა თვითონ აარჩია, ბოლო 3 დღე. მოგწონს? დაამატე დაკვირვებაში.</p><div class="grid watchgrid">${d.proposals.map(proposalMini).join("")}</div>` : `<div class="card empty">შეთავაზებები ჯერ არ არის</div>`;
   } else {

@@ -323,3 +323,14 @@ h2.wgh small { font-weight: 400; font-size: 12.5px; }
 .wfull > p.hl { -webkit-line-clamp: unset; display: block; font-size: 14px; }
 .watch.wc .top > div:last-child .pill { font-size: 11px; padding: 2px 7px; white-space: nowrap; }
 .watch.wc .who b.click { white-space: nowrap; }
+/* 📌 conclusion for the next game (2026-12-17) */
+.concl { margin: 10px 0 2px; padding: 8px 10px; border-radius: 8px; font-size: 13px; background: var(--panel-2); border-left: 3px solid var(--muted); display: flex; flex-direction: column; gap: 3px; }
+.concl > b { font-size: 13.5px; }
+.concl.good { border-left-color: var(--good); background: var(--good-soft); }
+.concl.bad { border-left-color: var(--bad); background: var(--bad-soft); }
+.concl.mute { color: var(--muted); }
+.concl .cb { font-weight: 500; }
+.wmini .concl div:not(.cb) { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tbets { margin-bottom: 6px; }
+.tbets h2 { margin: 0 0 8px; font-size: 16px; }
+.tbets td, .tbets th { padding: 6px 8px; }
