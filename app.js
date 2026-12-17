@@ -689,6 +689,7 @@ function watchFull(t) {
     <div class="top"><div class="who">${a.headshot ? `<img class="avatar" src="${esc(a.headshot)}" alt="" loading="lazy">` : ""}
       <div><b class="click" data-player="${esc(t.player_id)}" style="cursor:pointer">${esc(a.name || det.player_name || t.player_id)}</b><small>${esc(a.team || "")} · <b class="statn">${esc(STAT_KA[t.stat] || t.stat)}</b>${a.mins?.gp != null && a.team_gp ? ` ${availPill(a.mins.gp, a.team_gp)}` : ""}</small></div></div>
       <div style="text-align:right">${pill(st[0], st[1])}</div></div>
+    ${an ? forecastBlock(r, an.next_game_date, t.player_id) : ""}
     ${tConcl(t)}
     <div class="pick">${an ? `${pickPill(an.outlook, an.line, r.bet)}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + factTxt(an.actual, an.actual_minutes), GRADE[an.grade][1])}` : ""}
         ${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b></span>` : ""}
@@ -728,6 +729,7 @@ function proposalFull(x) {
       <small class="muted">${x.usage ? `${fmtTok(x.usage.total)} ტოკენი` : ""}</small></div>`;
   return `<div class="alert watch wc wfull"><div class="top"><div class="who">${x.headshot ? `<img class="avatar" src="${esc(x.headshot)}" alt="" loading="lazy">` : ""}
       <div><b class="click" data-player="${esc(x.player_id)}" style="cursor:pointer">${esc(x.name)}</b><small><b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}</small></div></div></div>
+    ${forecastBlock(r, x.next_game_date || x.proposal_date, x.player_id)}
     ${pConcl(x)}
     <div class="pick">${pickPill(x.outlook, x.line, r.bet)}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + factTxt(x.actual, x.actual_minutes), GRADE[x.grade][1])}` : ""}${x.expected != null ? `<span>მოლოდინი <b>${num(x.expected)}</b></span>` : ""}</div>
     ${reviewLine(x.review) ? `<div class="brain slim">${reviewLine(x.review)}</div>` : ""}
@@ -790,6 +792,20 @@ function todayBets(items, props) {
       <td>${pill(`${r.outlook === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(r.line)}${o ? ` · ${o}` : ""}`, r.outlook === "over" ? "good" : "bad")}</td><td>${r.bet?.placed ? (r.src === "🧪" ? "🧪 საცდელი" : r.bet?.tier === "low" ? "🎯 დაიდო <small class=\"muted\">(დაბალი)</small>" : "🎯 დაიდო") : `<small class="muted">${esc(r.bet?.why_not || "არა")}</small>`}</td></tr>`; }).join("")}
     </tbody></table></div></div>`;
 }
+
+/* 🔮 the brain's own forecast for the next game, factor by factor (Levan 2026-12-17: weigh everything, show it clearly).
+   Older analyses have no 'forecast' yet: their matchup / role / model lines are shown the same way */
+const FX = { "+": ["▲", "good"], "-": ["▼", "bad"], "0": ["•", "mute"] };
+function forecastBlock(r, date, player) {
+  if (!r) return "";
+  let fs = r.forecast?.factors || [], verdict = r.forecast?.verdict;
+  if (!fs.length) fs = [["მეტოქე", r.matchup], ["როლი და წუთები", r.role_next], ["მოდელი", r.projection?.text], ["შესწორება", r.model_adjust], ["ხანგრძლივობა", r.duration_note]]
+    .filter((x) => x[1]).map(([k, text]) => ({ k, text, effect: "0" }));
+  if (!fs.length && !verdict) return "";
+  return `<div class="fcast"><div class="fh">🔮 პროგნოზი${date ? `: ${esc(gameWhen(date, { player }))}` : ""}</div>
+    ${fs.map((x) => { const e = FX[x.effect] || FX["0"]; return `<div class="fr"><span class="fe ${e[1]}">${e[0]}</span><span><b>${esc(x.k)}:</b> ${esc(x.text)}</span></div>`; }).join("")}
+    ${verdict ? `<div class="fv">⇒ ${esc(verdict)}</div>` : ""}</div>`;
+}
 /* small card on the page: only the most important; click opens the full card (Levan 2026-12-16) */
 function miniCard(o) {
   return `<div class="card alert watch wmini" data-open="${esc(o.key)}" title="დააჭირე სრული ინფორმაციისთვის">
@@ -797,6 +813,7 @@ function miniCard(o) {
       <div><b>${esc(o.name)}</b><small>${o.sub}</small></div></div><div style="text-align:right">${o.status || ""}</div></div>
     ${o.pick ? `<div class="pick">${o.pick}</div>` : ""}
     ${o.hl ? `<p class="hl">${esc(o.hl)}</p>` : ""}
+    ${o.fc || ""}
     ${o.concl || ""}
     ${o.extra || ""}
     <div class="more">სრულად ›</div></div>`;
@@ -821,6 +838,7 @@ function watchMini(t) {
     ${lineNow || t.line_at_mark != null ? `<div class="mline">ბაზრის ხაზი: ${t.line_at_mark != null ? `<span class="muted">მონიშვნისას</span> <b>${num(t.line_at_mark)}</b>` : ""}${t.line_at_mark != null && lineNow ? ` <span class="arrow">→</span> ` : ""}${lineNow ? `<span class="muted">შემდეგი მატჩი (${esc(gameWhen(lineNow.date, { player: t.player_id }))})</span> <b>${num(lineNow.line)}</b>` : ""}</div>` : ""}
     ${an ? `<div class="pick">${pickPill(an.outlook, an.line, r.bet)}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + factTxt(an.actual, an.actual_minutes), GRADE[an.grade][1])}` : ""}${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b></span>` : ""}</div>` : ""}
     ${r.headline ? `<p class="hl">${esc(r.headline)}</p>` : ""}
+    ${an ? forecastBlock(r, an.next_game_date, t.player_id) : ""}
     ${tConcl(t)}
     <div class="more">${nc ? `💬 ${nc} · ` : ""}${t.obs.length ? `📓 ${t.obs.length} · ` : ""}სრულად ›</div></div>`;
 }
@@ -830,6 +848,7 @@ function proposalMini(x) {
     sub: `<b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}`,
     pick: `${pickPill(x.outlook, x.line, r.bet)}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + factTxt(x.actual, x.actual_minutes), GRADE[x.grade][1])}` : ""}${x.expected != null ? `<span>მოლოდინი <b>${num(x.expected)}</b></span>` : ""}`,
     hl: r.headline,
+    fc: forecastBlock(r, x.next_game_date || x.proposal_date, x.player_id),
     concl: pConcl(x) });
 }
 /* groups on "my watch" tab: brain has a side → no call yet / skip → finished */
