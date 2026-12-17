@@ -757,9 +757,9 @@ function conclusion(c) {
     head = side ? `${when}: ვაკვირდებოდით ${pickTxt}. ${GRADE[c.grade][0]}${factTxt(c.actual, c.actual_minutes)}` : `${when}: ფსონს არ ვაკვირდებოდით${factTxt(c.actual, c.actual_minutes)}`;
     cls = side ? GRADE[c.grade][1] : "mute";
   } else if (side) {
-    head = `${when}: ვაკვირდებით ${pickTxt}`; cls = c.outlook === "over" ? "good" : "bad";
+    head = `${when}: ${played ? "ვაკვირდებოდით" : "ვაკვირდებით"} ${pickTxt}`; cls = c.outlook === "over" ? "good" : "bad";
   } else {
-    head = `${when}: ამ მატჩზე ფსონს არ ვაკვირდებით`; cls = "mute";
+    head = `${when}: ამ მატჩზე ფსონს ${played ? "არ ვაკვირდებოდით" : "არ ვაკვირდებით"}`; cls = "mute";
   }
   const betTxt = side ? (b.placed ? "🎯 ქაღალდის ფსონი დაიდო" : b.why_not ? `ფსონი არ დაიდო: ${esc(b.why_not)}` : "") : (b.why_not ? `მიზეზი: ${esc(b.why_not)}` : "");
   const why = side && c.betReason ? `<div>რატომ: ${esc(proPart(c.betReason))}</div>` : "";
@@ -778,7 +778,7 @@ function todayBets(items, props) {
   (props || []).forEach((x) => { if (["over", "under"].includes(x.outlook) && !GRADE[x.grade]) rows.push({ key: `p${x.alert_id}_${x.proposal_date}`, name: x.name, stat: x.stat, outlook: x.outlook, line: x.line, bet: x.result?.bet, date: x.next_game_date || x.proposal_date, player: x.player_id, src: "💡" }); });
   const up = rows.map((r) => ({ ...r, tip: window.NBA.tipOfPlayer(r.player, r.date) })).filter((r) => !r.tip || Date.now() < new Date(r.tip).getTime() + 3 * 36e5)
     .sort((a, b) => String(a.tip || a.date).localeCompare(String(b.tip || b.date)) || statRank(a.stat) - statRank(b.stat));
-  if (!up.length) return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით</h2><p class="muted" style="margin:0">მომავალ მატჩებზე ტვინს ჯერ არჩევანი არ აქვს.</p></div>`;
+  if (!up.length) return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით</h2><p class="muted" style="margin:0">მომავალ მატჩებზე ტვინს ჯერ არჩევანი არ აქვს. ახალი დასკვნები ჩნდება 15:00-ის გაშვების და 23:00-ის მთავარი ანალიზის შემდეგ.</p></div>`;
   return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით <small class="muted" style="font-weight:400">მომავალი მატჩები · 💡 = ტვინის შეთავაზება</small></h2>
     <div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>სტატისტიკა</th><th>ფსონი</th><th>ქაღალდზე</th></tr></thead><tbody>
     ${up.map((r) => { const o = sideOdds(r.outlook, r.line, r.bet); return `<tr class="click" data-open="${esc(r.key)}"><td>${esc(gameWhen(r.date, { player: r.player }))}</td><td><b>${esc(r.name || "")}</b> ${r.src}</td><td>${esc(STAT_KA[r.stat] || r.stat)}</td>
