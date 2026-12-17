@@ -614,6 +614,17 @@ function brainBet(r) {
     + (r.prob != null || r.logic ? `<p class="muted">🧠 ${r.prob != null ? `ტვინის შანსი ${pct(r.prob, 0)}` : ""}${r.prob != null && r.logic ? " · " : ""}${r.logic ? `ლოგიკა: ${esc(LOGIC_KA[r.logic] || r.logic)}` : ""}</p>` : "")
     + (r.against_model_note ? `<p class="muted">${esc(r.against_model_note)}</p>` : "");
 }
+/* the brain's team (agents/brain_team.py): four analysts argue, the boss (the brain) decides - Levan 2026-12-17 */
+const ROLE_KA = { statistician: "📊 სტატისტიკოსი", reporter: "📰 რეპორტიორი", market: "📉 ბაზარი", skeptic: "🤔 სკეპტიკოსი" };
+function teamBox(r) {
+  const t = r.team;
+  if (!t) return "";
+  const rows = Object.keys(ROLE_KA).filter((k) => t[k] && !t[k].error).map((k) => {
+    const o = t[k], side = o.side === "skip" ? "skip" : `${SIDE_KA[o.side] || o.side}${o.prob != null ? ` ${pct(o.prob, 0)}` : ""}`;
+    return `<li><b>${ROLE_KA[k]}</b> ${pill(side, o.side === "over" ? "good" : o.side === "under" ? "warn" : "")} ${esc(o.argument || "")}</li>`;
+  }).join("");
+  return rows ? `<details class="team"><summary>👥 გუნდის აზრები${r.team_verdict ? ` · <b>ბოსი:</b> ${esc(r.team_verdict)}` : ""}</summary><ul>${rows}</ul></details>` : "";
+}
 const LOGIC_KA = { teammate_out: "თანაგუნდელი არ თამაშობს", teammate_back: "თანაგუნდელი ბრუნდება", role_change: "როლი შეიცვალა",
   minutes_change: "წუთები შეიცვალა", opponent: "მეტოქე", pace: "ტემპი", rest: "დასვენება", reversion: "საშუალოსკენ დაბრუნება",
   momentum: "ტენდენცია გრძელდება", shooting_luck: "სროლის იღბალი", market_stale: "ხაზი ძველია", own_health: "საკუთარი ჯანმრთელობა",
@@ -653,7 +664,7 @@ function brainBox(t) {
       ${r.opponent_style ? `<p><span class="muted">🛡 მეტოქის სტილი:</span> ${esc(r.opponent_style)}</p>` : ""}
       ${r.scenarios?.length ? `<div class="scen">${r.scenarios.map((x) => `<span class="chg">${esc(x.name)}${x.probability != null ? ` · ${Math.round(x.probability * 100)}%` : ""}${x.expected != null ? ` · ${num(x.expected)}` : ""}${x.minutes != null ? ` <small class="minl">${num(x.minutes, 0)}min</small>` : ""}</span>`).join("")}</div>` : ""}
       ${r.strategy ? `<p><span class="muted">სტრატეგია:</span> ${esc(r.strategy)}</p>` : ""}
-      ${brainBet(r)}
+      ${brainBet(r)}${teamBox(r)}
       ${r.revisions?.length ? `<details class="obslog"><summary>ადრინდელი აზრი ამ მატჩზე (${r.revisions.length})</summary>${r.revisions.map((x) => `<div><small class="muted">${esc(geTip(x.at))}</small> ${esc(x.outlook ? SIDE_KA[x.outlook] || "არ ღირს" : "")} ${x.line != null ? num(x.line) : ""} · ${esc(x.headline || "")}</div>`).join("")}</details>` : ""}
       ${r.watch_for?.length ? `<ul class="wf">${r.watch_for.map((w) => `<li>👀 ${esc(w)}</li>`).join("")}</ul>` : ""}
       ${r.comment_check ? `<p class="cc">📝 ${esc(r.comment_check)}</p>` : ""}
@@ -733,7 +744,7 @@ function proposalFull(x) {
       ${r.role_next ? `<p><span class="muted">🎯 როლი:</span> ${esc(r.role_next)}</p>` : ""}
       <div class="outlook">${x.confidence ? `<span class="muted">საიმედოობა: ${esc(CONF[x.confidence] || x.confidence)}</span>` : ""}</div>
       ${r.strategy ? `<p><span class="muted">სტრატეგია:</span> ${esc(r.strategy)}</p>` : ""}
-      ${brainBet(r)}
+      ${brainBet(r)}${teamBox(r)}
       <small class="muted">${x.usage ? `${fmtTok(x.usage.total)} ტოკენი` : ""}</small></div>`;
   return `<div class="alert watch wc wfull"><div class="top"><div class="who">${x.headshot ? `<img class="avatar" src="${esc(x.headshot)}" alt="" loading="lazy">` : ""}
       <div><b class="click" data-player="${esc(x.player_id)}" style="cursor:pointer">${esc(x.name)}</b><small><b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}</small></div></div></div>
