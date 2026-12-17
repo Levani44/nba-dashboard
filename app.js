@@ -767,7 +767,8 @@ function conclusion(c) {
   const betTxt = side ? (b.placed ? `🎯 ქაღალდის ფსონი დაიდო${b.tier === "low" ? " (დაბალი საიმედოობა)" : ""}` : b.why_not ? `ფსონი არ დაიდო: ${esc(b.why_not)}` : "")
     : lean ? `🧪 საცდელი ფსონი დაიდო: ${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)}${b.odds ? ` (${decOdds(b.odds)})` : ""}, ტვინის აზრით უპირატესობა მცირეა`
     : (b.why_not ? `მიზეზი: ${esc(b.why_not)}` : "");
-  const why = side && c.betReason ? `<div>რატომ: ${esc(proPart(c.betReason))}</div>` : "";
+  const why = (side && c.betReason ? `<div>რატომ: ${esc(proPart(c.betReason))}</div>` : "") + (b.placed && b.prob != null ? `<div>${edgeTxt(b)}</div>` : "")
+    + (b.tier === "low" ? `<div class="muted">„დაბალი“ = ტვინის საკუთარი შეფასება (ციფრული ზღვარი არ აქვს): ${esc(cut(String(c.betReason || "").split(/წინააღმდეგ\S*:?\s*/)[1] || "", 140))}</div>` : "");
   const cancel = side && c.cancelIf && !played ? `<div class="muted">⛔ გეგმა იცვლება, თუ ${esc(cut(String(c.cancelIf).replace(/^თუ\s+/, ""), 140))}</div>` : "";
   const wait = played && !GRADE[c.grade] ? `<div class="muted">⏳ მატჩი გავიდა, შედეგი მალე ჩაიტვირთება</div>` : "";
   return `<div class="concl ${cls}"><b>📌 ${head}</b>${betTxt ? `<div class="cb">${betTxt}</div>` : ""}${why}${cancel}${wait}</div>`;
@@ -776,6 +777,13 @@ const tConcl = (t) => { const an = t.analysis, r = an?.result || {}; return conc
   date: an?.next_game_date, player: t.player_id, stat: t.stat, betReason: r.bet_reason, cancelIf: r.cancel_if, finished: t.auto_status === "finished" }); };
 const pConcl = (x) => { const r = x.result || {}; return conclusion({ outlook: x.outlook, line: x.line, bet: r.bet, grade: x.grade, actual: x.actual, actual_minutes: x.actual_minutes,
   date: x.next_game_date || x.proposal_date, player: x.player_id, stat: x.stat, betReason: r.bet_reason, cancelIf: r.cancel_if }); };
+/* why a bet is "low": the numbers behind it (calibrated chance vs the bookmaker's, edge vs the 2% value bar) — Levan 2026-12-17 */
+const MIN_EDGE = 0.02;
+function edgeTxt(b) {
+  if (!b || b.prob == null || b.implied == null) return "";
+  const e = b.prob - b.implied;
+  return `<span class="edge ${e >= MIN_EDGE ? "ok" : "no"}" title="ტვინის შანსი (კალიბრებული) vs ბუკმეკერის კოეფიციენტიდან გამოთვლილი შანსი. ღირებულ ფსონად ითვლება, თუ სხვაობა +2% ან მეტია.">ტვინი ${pct(b.prob, 0)} · ბაზარი ${pct(b.implied, 0)} · უპირატესობა ${e > 0 ? "+" : ""}${(e * 100).toFixed(1)}% <small>(ზღვარი +2%)</small></span>`;
+}
 /* list on top of the page: every side the brain is watching for an upcoming game */
 function todayBets(items, props) {
   const rows = [];
@@ -787,9 +795,9 @@ function todayBets(items, props) {
     .sort((a, b) => String(a.tip || a.date).localeCompare(String(b.tip || b.date)) || statRank(a.stat) - statRank(b.stat));
   if (!up.length) return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით</h2><p class="muted" style="margin:0">მომავალ მატჩებზე ტვინს ჯერ არჩევანი არ აქვს. ახალი დასკვნები ჩნდება 15:00-ის გაშვების და 23:00-ის მთავარი ანალიზის შემდეგ.</p></div>`;
   return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით <small class="muted" style="font-weight:400">მომავალი მატჩები · 💡 = ტვინის შეთავაზება · 🧪 = საცდელი (ტვინის აზრით არ ღირს)</small></h2>
-    <div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>სტატისტიკა</th><th>ფსონი</th><th>ქაღალდზე</th></tr></thead><tbody>
+    <div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>სტატისტიკა</th><th>ფსონი</th><th>ქაღალდზე</th><th>რიცხვებში</th></tr></thead><tbody>
     ${up.map((r) => { const o = sideOdds(r.outlook, r.line, r.bet); return `<tr class="click" data-open="${esc(r.key)}"><td>${esc(gameWhen(r.date, { player: r.player }))}</td><td><b>${esc(r.name || "")}</b> ${r.src}</td><td>${esc(STAT_KA[r.stat] || r.stat)}</td>
-      <td>${pill(`${r.outlook === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(r.line)}${o ? ` · ${o}` : ""}`, r.outlook === "over" ? "good" : "bad")}</td><td>${r.bet?.placed ? (r.src === "🧪" ? "🧪 საცდელი" : r.bet?.tier === "low" ? "🎯 დაიდო <small class=\"muted\">(დაბალი)</small>" : "🎯 დაიდო") : `<small class="muted">${esc(r.bet?.why_not || "არა")}</small>`}</td></tr>`; }).join("")}
+      <td>${pill(`${r.outlook === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(r.line)}${o ? ` · ${o}` : ""}`, r.outlook === "over" ? "good" : "bad")}</td><td>${r.bet?.placed ? (r.src === "🧪" ? "🧪 საცდელი" : r.bet?.tier === "low" ? "🎯 დაიდო <small class=\"muted\">(დაბალი)</small>" : "🎯 დაიდო") : `<small class="muted">${esc(r.bet?.why_not || "არა")}</small>`}</td><td>${edgeTxt(r.bet)}</td></tr>`; }).join("")}
     </tbody></table></div></div>`;
 }
 

@@ -342,3 +342,5 @@ h2.wgh small { font-weight: 400; font-size: 12.5px; }
 .fcast .fe.good { color: var(--good); } .fcast .fe.bad { color: var(--bad); } .fcast .fe.mute { color: var(--muted); }
 .fcast .fv { font-weight: 600; margin-top: 2px; }
 .wmini .fcast .fr > span:last-child { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.edge { font-size: 12px; white-space: nowrap; }
+.edge.ok { color: var(--good); } .edge.no { color: var(--warn); }
