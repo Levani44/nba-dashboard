@@ -609,8 +609,15 @@ function brainBet(r) {
   if (!b) return "";
   const side = b.side ? `${SIDE_KA[b.side]} ${num(b.line)}` : "";
   return `<div class="mline model bet">🎯 ${b.placed ? `ქაღალდის ფსონი <b>${side}</b>${b.odds ? ` <span class="muted">${esc(decOdds(b.odds))}</span>` : ""}${b.prob != null ? ` · შანსი ${pct(b.prob, 0)} <span class="muted">(საჭიროა ${pct(b.implied, 0)})</span>` : ""}${b.now ? ` ${pill("ახლა აღარ დადებდა: " + b.now, "warn")}` : b.locked ? ` ${pill("ძალაშია", "good")}` : ""}`
-    : `<span class="muted">ფსონი არ დაიდო${side ? ` (${side})` : ""}: ${esc(b.why_not || "")}</span>`}</div>${r.bet_reason ? `<p><span class="muted">🎯 რატომ:</span> ${esc(r.bet_reason)}</p>` : ""}${r.cancel_if ? `<p class="muted">⛔ გეგმას ცვლის: ${esc(r.cancel_if)}</p>` : ""}`;
+    : `<span class="muted">ფსონი არ დაიდო${side ? ` (${side})` : ""}: ${esc(b.why_not || "")}</span>`}</div>${r.bet_reason ? `<p><span class="muted">🎯 რატომ:</span> ${esc(r.bet_reason)}</p>` : ""}${r.cancel_if ? `<p class="muted">⛔ გეგმას ცვლის: ${esc(r.cancel_if)}</p>` : ""}`
+    + (r.market_view ? `<p><span class="muted">📉 ბაზარი:</span> ${esc(r.market_view)}</p>` : "")
+    + (r.prob != null || r.logic ? `<p class="muted">🧠 ${r.prob != null ? `ტვინის შანსი ${pct(r.prob, 0)}` : ""}${r.prob != null && r.logic ? " · " : ""}${r.logic ? `ლოგიკა: ${esc(LOGIC_KA[r.logic] || r.logic)}` : ""}</p>` : "")
+    + (r.against_model_note ? `<p class="muted">${esc(r.against_model_note)}</p>` : "");
 }
+const LOGIC_KA = { teammate_out: "თანაგუნდელი არ თამაშობს", teammate_back: "თანაგუნდელი ბრუნდება", role_change: "როლი შეიცვალა",
+  minutes_change: "წუთები შეიცვალა", opponent: "მეტოქე", pace: "ტემპი", rest: "დასვენება", reversion: "საშუალოსკენ დაბრუნება",
+  momentum: "ტენდენცია გრძელდება", shooting_luck: "სროლის იღბალი", market_stale: "ხაზი ძველია", own_health: "საკუთარი ჯანმრთელობა",
+  blowout: "დიდი ანგარიში", other: "სხვა" };
 /* code projection (agents/matchup_model.py): minutes x rate x opponent x pace -> chance vs the bookmaker (Levan 2026-12-09) */
 const modelLine = (r) => (r.projection?.text ? `<p class="pmodel">${esc(r.projection.text)}</p>` : "")
   + (r.model_adjust ? `<p><span class="muted">🧠 ტვინის შესწორება მოდელზე:</span> ${esc(r.model_adjust)}</p>` : "");
