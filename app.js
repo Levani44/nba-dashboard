@@ -761,7 +761,10 @@ function conclusion(c) {
   } else {
     head = `${when}: ამ მატჩზე ფსონს ${played ? "არ ვაკვირდებოდით" : "არ ვაკვირდებით"}`; cls = "mute";
   }
-  const betTxt = side ? (b.placed ? "🎯 ქაღალდის ფსონი დაიდო" : b.why_not ? `ფსონი არ დაიდო: ${esc(b.why_not)}` : "") : (b.why_not ? `მიზეზი: ${esc(b.why_not)}` : "");
+  const lean = !side && b.placed && b.lean && b.side;
+  const betTxt = side ? (b.placed ? `🎯 ქაღალდის ფსონი დაიდო${b.tier === "low" ? " (დაბალი საიმედოობა)" : ""}` : b.why_not ? `ფსონი არ დაიდო: ${esc(b.why_not)}` : "")
+    : lean ? `🧪 საცდელი ფსონი დაიდო: ${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)}${b.odds ? ` (${decOdds(b.odds)})` : ""}, ტვინის აზრით უპირატესობა მცირეა`
+    : (b.why_not ? `მიზეზი: ${esc(b.why_not)}` : "");
   const why = side && c.betReason ? `<div>რატომ: ${esc(proPart(c.betReason))}</div>` : "";
   const cancel = side && c.cancelIf && !played ? `<div class="muted">⛔ გეგმა იცვლება, თუ ${esc(cut(String(c.cancelIf).replace(/^თუ\s+/, ""), 140))}</div>` : "";
   const wait = played && !GRADE[c.grade] ? `<div class="muted">⏳ მატჩი გავიდა, შედეგი მალე ჩაიტვირთება</div>` : "";
@@ -774,15 +777,17 @@ const pConcl = (x) => { const r = x.result || {}; return conclusion({ outlook: x
 /* list on top of the page: every side the brain is watching for an upcoming game */
 function todayBets(items, props) {
   const rows = [];
-  items.forEach((t) => { const an = t.analysis; if (an && ["over", "under"].includes(an.outlook) && !GRADE[an.grade]) rows.push({ key: "w" + t.id, name: t.alert?.name, stat: t.stat, outlook: an.outlook, line: an.line, bet: an.result?.bet, date: an.next_game_date, player: t.player_id, src: "" }); });
+  items.forEach((t) => { const an = t.analysis, b = an?.result?.bet; if (!an || GRADE[an.grade]) return;
+    if (["over", "under"].includes(an.outlook)) rows.push({ key: "w" + t.id, name: t.alert?.name, stat: t.stat, outlook: an.outlook, line: an.line, bet: b, date: an.next_game_date, player: t.player_id, src: "" });
+    else if (b?.lean && b.placed && b.side) rows.push({ key: "w" + t.id, name: t.alert?.name, stat: t.stat, outlook: b.side, line: b.line, bet: b, date: an.next_game_date, player: t.player_id, src: "🧪" }); });
   (props || []).forEach((x) => { if (["over", "under"].includes(x.outlook) && !GRADE[x.grade]) rows.push({ key: `p${x.alert_id}_${x.proposal_date}`, name: x.name, stat: x.stat, outlook: x.outlook, line: x.line, bet: x.result?.bet, date: x.next_game_date || x.proposal_date, player: x.player_id, src: "💡" }); });
   const up = rows.map((r) => ({ ...r, tip: window.NBA.tipOfPlayer(r.player, r.date) })).filter((r) => !r.tip || Date.now() < new Date(r.tip).getTime() + 3 * 36e5)
     .sort((a, b) => String(a.tip || a.date).localeCompare(String(b.tip || b.date)) || statRank(a.stat) - statRank(b.stat));
   if (!up.length) return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით</h2><p class="muted" style="margin:0">მომავალ მატჩებზე ტვინს ჯერ არჩევანი არ აქვს. ახალი დასკვნები ჩნდება 15:00-ის გაშვების და 23:00-ის მთავარი ანალიზის შემდეგ.</p></div>`;
-  return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით <small class="muted" style="font-weight:400">მომავალი მატჩები · 💡 = ტვინის შეთავაზება</small></h2>
+  return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით <small class="muted" style="font-weight:400">მომავალი მატჩები · 💡 = ტვინის შეთავაზება · 🧪 = საცდელი (ტვინის აზრით არ ღირს)</small></h2>
     <div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>სტატისტიკა</th><th>ფსონი</th><th>ქაღალდზე</th></tr></thead><tbody>
     ${up.map((r) => { const o = sideOdds(r.outlook, r.line, r.bet); return `<tr class="click" data-open="${esc(r.key)}"><td>${esc(gameWhen(r.date, { player: r.player }))}</td><td><b>${esc(r.name || "")}</b> ${r.src}</td><td>${esc(STAT_KA[r.stat] || r.stat)}</td>
-      <td>${pill(`${r.outlook === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(r.line)}${o ? ` · ${o}` : ""}`, r.outlook === "over" ? "good" : "bad")}</td><td>${r.bet?.placed ? "🎯 დაიდო" : `<small class="muted">${esc(r.bet?.why_not || "არა")}</small>`}</td></tr>`; }).join("")}
+      <td>${pill(`${r.outlook === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(r.line)}${o ? ` · ${o}` : ""}`, r.outlook === "over" ? "good" : "bad")}</td><td>${r.bet?.placed ? (r.src === "🧪" ? "🧪 საცდელი" : r.bet?.tier === "low" ? "🎯 დაიდო <small class=\"muted\">(დაბალი)</small>" : "🎯 დაიდო") : `<small class="muted">${esc(r.bet?.why_not || "არა")}</small>`}</td></tr>`; }).join("")}
     </tbody></table></div></div>`;
 }
 /* small card on the page: only the most important; click opens the full card (Levan 2026-12-16) */
@@ -878,7 +883,8 @@ const STRAT = {
   fibonacci: ["ფიბონაჩის დონეები", "ტრეიდინგის ფიბონაჩის დონეები მოთამაშის ბოლო 12 ნათამაშებ მატჩზე: მინიმუმი–მაქსიმუმი → 0.382–0.618 „ოქროს ზონა“. ხაზი ზონის ქვემოთაა → „მეტი“, ზემოთაა → „ნაკლები“, ზონაშია → ფსონი არ იდება. მოდელის ფილტრი არ აქვს: ვამოწმებთ თვითონ იდეას."],
   compensation: ["კომპენსაცია", "ცალკე სტრატეგია: მოთამაშე გუნდის ბოლო 2 თამაშში ზედიზედ საშუალოზე 25%+ ზემოთ იყო → „ნაკლები“, 25%+ ქვემოთ → „მეტი“ (თითქოს საშუალო უნდა დაბალანსდეს). ფილტრის გარეშე: ვამოწმებთ თვითონ იდეას. ბექტესტში მინუსში იყო."],
   compensation_inj: ["კომპენსაცია + თანაგუნდელი", "იგივე სერია, მაგრამ ფსონი მხოლოდ მაშინ, როცა სერია მთავარი თანაგუნდელის (25+ წუთი) არყოფნისას იყო და ის შემდეგ თამაშში ბრუნდება. მხოლოდ ქულები. ბექტესტი: ცხელი → ნაკლები 24–13 (65%)."],
-  brain: ["ტვინი", "ტვინის საკუთარი ფსონი (ქაღალდზე) მონიშნულ და თვითონ არჩეულ სიგნალებზე. დადებული ფსონი აღარ იცვლება. დაბალი საიმედოობისას ან გამოტოვების 60%+ შანსისას ფსონი არ იდება."],
+  brain: ["ტვინი", "ტვინის საკუთარი ფსონი (ქაღალდზე) მონიშნულ და თვითონ არჩეულ სიგნალებზე. დადებული ფსონი აღარ იცვლება. 17.12-დან დაბალი საიმედოობის ფსონებიც იდება (აღნიშნულია „დაბალი“). არ იდება მხოლოდ გამოტოვების 60%+ შანსისას."],
+  brain_lean: ["ტვინი: საცდელი", "როცა ტვინი ამბობს „არ ღირს“, მაინც იდება ფსონი იმ მხარეს, საითაც მისი მოლოდინი ხაზს სცდება (17.12-დან). ცალკე ითვლება, რომ ვნახოთ, „არ ღირს“ მართლა არ ღირს თუ არა."],
   control: ["საკონტროლო", "ყველა ქულის „ნაკლები“, მოდელის გარეშე. აჩვენებს, რამდენს აგებს ბრმა ფსონი (ბაზრის საკომისიო)."],
 };
 const SIDE_KA = { over: "მეტი", under: "ნაკლები" };
@@ -902,7 +908,7 @@ function stratStats(rows) {
 function plChart(by, names) {
   const days = [...new Set(Object.values(by).flat().filter((r) => r.placed && r.result && r.result !== "void").map((r) => r.game_date))].sort();
   if (days.length < 2) return "";
-  const colors = { reversion: "var(--accent)", momentum: "#f59e0b", value: "#8b5cf6", fibonacci: "#14b8a6", compensation: "#ef4444", compensation_inj: "#22c55e", brain: "#ec4899", control: "var(--muted)" };
+  const colors = { reversion: "var(--accent)", momentum: "#f59e0b", value: "#8b5cf6", fibonacci: "#14b8a6", compensation: "#ef4444", compensation_inj: "#22c55e", brain: "#ec4899", brain_lean: "#f472b6", control: "var(--muted)" };
   const series = names.map((k) => { let c = 0; return [k, days.map((d) => (c += (by[k] || []).filter((r) => r.placed && r.game_date === d).reduce((a, r) => a + Number(r.profit || 0), 0)))]; });
   const all = series.flatMap(([, v]) => v).concat([0]), lo = Math.min(...all), hi = Math.max(...all), W = 640, H = 180, P = 28;
   const x = (i) => P + (i * (W - 2 * P)) / (days.length - 1), y = (v) => H - P - ((v - lo) / (hi - lo || 1)) * (H - 2 * P);
