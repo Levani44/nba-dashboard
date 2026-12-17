@@ -1114,6 +1114,7 @@ async function systemView() {
   const dur = (r) => (r.finished_at && r.started_at ? Math.round((new Date(r.finished_at) - new Date(r.started_at)) / 1000) + " წმ" : "–");
   view.innerHTML = `
     <div class="head"><div><h1>სისტემა</h1><p class="sub">აგენტების გაშვებები, მონაცემთა ხარისხი და პარამეტრები</p></div></div>
+    <div class="card usage" id="usagebox"><h2>🧠 Claude-ის მოხმარება · 5-საათიანი ფანჯარა</h2><p class="muted">იტვირთება…</p></div>
     <div class="grid cols-2">
       <div class="card"><h2>აგენტების გაშვებები</h2><div class="table-wrap"><table>
         <thead><tr><th>#</th><th>აგენტი</th><th>სტატუსი</th><th>დრო</th><th class="num">ხანგრძლ.</th><th class="num">ჩანაწ.</th><th>შეტყობინება</th></tr></thead>
@@ -1126,6 +1127,49 @@ async function systemView() {
         <div class="card"><h2>ანგარიშების არქივი</h2>${d.reports.map((r) => `<button class="btn ghost" style="display:block;width:100%" data-rep="${esc(r.report_date)}">📄 ${esc(r.report_date)} <span class="muted">${r.details?.source === "claude" ? "· Claude" : "· ავტომატური"}</span></button>`).join("")}</div>
       </div></div>`;
   view.querySelectorAll("[data-rep]").forEach((b) => (b.onclick = () => { const r = d.reports.find((x) => x.report_date === b.dataset.rep); modal(`<div class="report">${md(r.summary)}</div>`); }));
+  window.NBA.claudeUsage().then((runs) => { const el = $("#usagebox"); if (el) el.innerHTML = usageMeter(runs); })
+    .catch((e) => { const el = $("#usagebox"); if (el) el.querySelector("p").textContent = "ვერ ჩაიტვირთა: " + e.message; });
+}
+/* 5-hour usage meter: weight = list-price equivalent of each call (Opus weighs more than Sonnet, Haiku least), shown as
+   units (1 = 0.01), never as money - Levan pays a flat subscription. Limit hits are recorded by watch_brain (details.limit_hit). */
+const MODEL_KA = (m) => (/opus/.test(m) ? "Opus" : /sonnet/.test(m) ? "Sonnet" : /haiku/.test(m) ? "Haiku" : m);
+const uUnits = (w) => Math.round((w || 0) * 100);
+function usageMeter(runs) {
+  const H = 36e5, now = Date.now(), calls = runs.filter((r) => (r.details?.cost_usd || 0) > 0 || r.details?.limit_hit);
+  const w5 = (t) => calls.filter((r) => { const s = new Date(r.started_at).getTime(); return s <= t && s > t - 5 * H; }).reduce((a, r) => a + (r.details?.cost_usd || 0), 0);
+  const last = calls.filter((r) => new Date(r.started_at).getTime() > now - 5 * H);
+  const tok = last.reduce((a, r) => a + (r.details?.tokens || 0), 0), wNow = w5(now);
+  const bm = {};
+  last.forEach((r) => Object.entries(r.details?.by_model || {}).forEach(([m, v]) => { const k = MODEL_KA(m); bm[k] = (bm[k] || 0) + (v.weight || 0); }));
+  const bmT = Object.values(bm).reduce((a, b) => a + b, 0);
+  const hits = calls.filter((r) => r.details?.limit_hit);
+  const cap = hits.length ? Math.min(...hits.map((r) => r.details.limit_hit.window_weight_5h || w5(new Date(r.started_at).getTime())).filter((x) => x > 0)) : null;
+  const n = (r) => (r.details?.analysed || 0) + (r.details?.proposals || 0) + (r.agent === "brain_rnd" ? 1 : 0);
+  // hourly bars for the last 48h + rolling 5h line
+  const hrs = 48, t0 = now - hrs * H, bars = Array(hrs).fill(0);
+  calls.forEach((r) => { const i = Math.floor((new Date(r.started_at).getTime() - t0) / H); if (i >= 0 && i < hrs) bars[i] += r.details?.cost_usd || 0; });
+  const roll = bars.map((_, i) => w5(t0 + (i + 1) * H));
+  const W = 900, Hh = 170, L = 34, B = 22, top = Math.max(...roll, ...bars, cap || 0, 0.01) * 1.1, bw = (W - L - 8) / hrs;
+  const y = (v) => 8 + (Hh - 8 - B) * (1 - v / top), x = (i) => L + bw * i;
+  const svg = `<svg viewBox="0 0 ${W} ${Hh}" class="uchart">
+    ${bars.map((v, i) => (v ? `<rect x="${x(i) + 1}" y="${y(v)}" width="${bw - 2}" height="${Hh - B - y(v)}" rx="2" class="ub"><title>${uUnits(v)} ერთეული</title></rect>` : "")).join("")}
+    <path d="${roll.map((v, i) => `${i ? "L" : "M"}${(x(i) + bw / 2).toFixed(1)},${y(v).toFixed(1)}`).join("")}" class="ul"/>
+    ${cap ? `<line x1="${L}" x2="${W - 8}" y1="${y(cap)}" y2="${y(cap)}" class="ucap"/><text x="${W - 10}" y="${y(cap) - 4}" text-anchor="end" class="ut">ლიმიტი ≈ ${uUnits(cap)}</text>` : ""}
+    ${[0, 12, 24, 36].map((i) => `<text x="${x(i)}" y="${Hh - 6}" class="ut">${geTip(new Date(t0 + i * H).toISOString()) || ""}</text>`).join("")}
+    <text x="${L - 4}" y="${y(top / 1.1) + 4}" text-anchor="end" class="ut">${uUnits(top / 1.1)}</text></svg>`;
+  const recent = calls.slice(-12).reverse();
+  return `<h2>🧠 Claude-ის მოხმარება · 5-საათიანი ფანჯარა</h2>
+    <div class="htiles">
+      <div class="htile ${cap && wNow > 0.8 * cap ? "bad" : ""}"><b>${uUnits(wNow)}${cap ? ` <small>/ ≈${uUnits(cap)}</small>` : ""}</b><span>ბოლო 5 საათში (ერთეული)</span></div>
+      <div class="htile"><b>${fmtTok(tok)}</b><span>ტოკენი ბოლო 5 საათში</span></div>
+      <div class="htile"><b>${last.reduce((a, r) => a + n(r), 0)}</b><span>ანალიზი ბოლო 5 საათში</span></div>
+      <div class="htile"><b class="sm">${bmT ? Object.entries(bm).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${Math.round(100 * v / bmT)}%`).join(" · ") : "–"}</b><span>ვინ რამდენს ხარჯავს</span></div>
+    </div>
+    ${svg}
+    <p class="muted" style="margin:4px 0 8px">სვეტი = ერთ საათში დახარჯული, ხაზი = ბოლო 5 საათის ჯამი. „ერთეული“ = რამდენად მძიმეა გამოძახება: Opus-ის ტოკენი ბევრად მძიმეა, ვიდრე Sonnet-ის, Haiku კიდევ უფრო მსუბუქია. ${cap ? `ლიმიტი დაფიქსირდა ${hits.length}-ჯერ; ხაზი ≈ ${uUnits(cap)} არის ის დონე, სადაც გამოწერამ გააჩერა.` : "ლიმიტი ჯერ არ შეგვხვედრია: როგორც კი შეგვხვდება, აქ ნამდვილი ზღვარი გამოჩნდება."} შენი საკუთარი ჩატის მოხმარება აქ არ ჩანს.</p>
+    <div class="table-wrap"><table><thead><tr><th>დრო</th><th>აგენტი</th><th class="num">ანალიზი</th><th class="num">ტოკენი</th><th class="num">ერთეული</th><th>მოდელები</th></tr></thead>
+      <tbody>${recent.map((r) => `<tr><td>${esc(geTip(r.started_at) || fmtDate(r.started_at))}</td><td>${esc(AGENT_KA[r.agent] || r.agent)}${r.details?.limit_hit ? " " + pill("⛔ ლიმიტი", "bad") : ""}</td><td class="num">${n(r)}</td><td class="num">${fmtTok(r.details?.tokens || 0)}</td><td class="num">${uUnits(r.details?.cost_usd)}</td>
+        <td class="muted">${esc(Object.keys(r.details?.by_model || {}).map(MODEL_KA).join(", "))}</td></tr>`).join("")}</tbody></table></div>`;
 }
 
 /* ---------------- auth ---------------- */

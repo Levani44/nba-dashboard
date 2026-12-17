@@ -691,4 +691,10 @@ async function brainRequest(trackedId) {
   const a = getAuth();
   await rpc("dash_brain_request", { p_code: a.code, p_tracked_id: trackedId, p_by: a.name });
 }
-window.NBA = { tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
+/* Claude usage of the agents (watch_brain, brain_rnd, claude_research) for the 5-hour meter, Levan 2026-12-17 */
+async function claudeUsage(days = 3) {
+  const since = new Date(Date.now() - days * 864e5).toISOString();
+  return sb("agent_runs", { select: "id,agent,started_at,finished_at,status,details", agent: "in.(watch_brain,brain_rnd,claude_research)",
+    started_at: `gte.${since}`, order: "id.asc" });
+}
+window.NBA = { claudeUsage, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };

@@ -383,3 +383,10 @@ h2.wgh small { font-weight: 400; font-size: 12.5px; }
 .folds.v2 .fold[open] > summary { border-bottom: 1px solid var(--line); margin-bottom: 8px; }
 .folds.v2 .fbody { padding-bottom: 10px; }
 @media (max-width: 600px) { .hpick { font-size: 19px; } .htiles { grid-template-columns: repeat(2, 1fr); } }
+/* Claude usage meter (system page) */
+.card.usage { margin-bottom: 16px; }
+.uchart { width: 100%; height: auto; margin-top: 12px; }
+.uchart .ub { fill: var(--accent); opacity: .55; }
+.uchart .ul { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.uchart .ucap { stroke: var(--bad); stroke-dasharray: 5 4; stroke-width: 1.5; }
+.uchart .ut { fill: var(--muted); font-size: 11px; }
