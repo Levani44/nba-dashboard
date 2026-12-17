@@ -802,17 +802,27 @@ function miniCard(o) {
     <div class="more">სრულად ›</div></div>`;
 }
 function watchMini(t) {
-  const a = t.alert || {}, f = t.follow_up || {}, an = t.analysis, r = an?.result || {}, st = TRACK[t.auto_status] || [t.auto_status, "mute"];
-  const isMin = t.stat === "minutes", games = f.games || [];
-  const up = t.rule === "above_avg_streak";
-  return miniCard({ key: "w" + t.id, headshot: a.headshot, name: a.name || a.details?.player_name || t.player_id,
-    sub: `${esc(a.team || "")} · <b class="statn">${esc(STAT_KA[t.stat] || t.stat)}</b> <span class="pill ${up ? "good" : "bad"} sm" title="სიგნალი: ${up ? "მატება" : "კლება"} საშუალოდან ${num(t.baseline)}">${up ? "▲" : "▼"} საშ. ${num(t.baseline)}</span>`,
-    status: pill(st[0], st[1]),
-    pick: an ? `${pickPill(an.outlook, an.line, r.bet)}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + factTxt(an.actual, an.actual_minutes), GRADE[an.grade][1])}` : ""}${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b></span>` : ""}${an.next_game_date ? `<span class="muted">🗓 ${esc(gameWhen(an.next_game_date, { player: t.player_id }))}</span>` : ""}`
-      : `<span class="muted">${t.auto_status === "finished" ? "დასრულდა" : "ანალიზი ჯერ არ არის"}</span>`,
-    hl: r.headline,
-    concl: tConcl(t),
-    extra: games.length ? `<div class="after"><small class="muted">შემდეგ:</small> ${gameChips(t, isMin, 4)}${(a.comments || []).length ? ` <small class="muted">💬 ${(a.comments || []).length}</small>` : ""}</div>` : "" });
+  /* the old (pre-2026-12-16) card's short info, without the long brain texts / table / journal (those open on click) */
+  const a = t.alert || {}, det = a.details || {}, f = t.follow_up || {}, games = f.games || [], an = t.analysis, r = an?.result || {};
+  const up = t.rule === "above_avg_streak", st = TRACK[t.auto_status] || [t.auto_status, "mute"], isMin = t.stat === "minutes";
+  const lineNow = f.next_line || (a.prop ? { line: a.prop.line, date: a.prop.game_date } : null), nc = (a.comments || []).length;
+  return `<div class="card alert watch wmini" data-open="w${t.id}" title="დააჭირე სრული ინფორმაციისთვის">
+    <div class="top"><div class="who">${a.headshot ? `<img class="avatar" src="${esc(a.headshot)}" alt="" loading="lazy">` : ""}
+      <div><b>${esc(a.name || det.player_name || t.player_id)}</b><small>${esc(a.team || "")} · ${esc(STAT_KA[t.stat] || t.stat)} · <span title="სიგნალი პირველად გამოჩნდა">📅 სიგნალი ${esc(sigDate(a.created_at))}${a.created_at ? ` (${Math.max(0, Math.floor((Date.now() - new Date(a.created_at)) / 864e5))} დღის წინ)` : ""}</span>${a.mins?.gp != null && a.team_gp ? ` ${availPill(a.mins.gp, a.team_gp)}` : ""} · მონიშნა ${esc(t.added_by || "")} ${fmtDate(t.created_at)}</small></div></div>
+      <div style="text-align:right">${pill(st[0], st[1])}</div></div>
+    <div class="change"><span class="pill ${up ? "good" : "bad"}">${up ? "▲ მატება" : "▼ კლება"}</span>
+      <span class="muted"><small>საშუალო</small> ${num(t.baseline)}${!isMin && (det.minutes_baseline ?? f.minutes_baseline) != null ? ` <small class="minl">${num(det.minutes_baseline ?? f.minutes_baseline, 0)}min</small>` : ""}${fewGames(det.games_in_baseline)}</span><span class="arrow">→</span><b><small class="muted" style="font-size:12px;font-weight:400">სიგნალი (ბოლო ${t.window_games || 3}):</small> ${slotsHtml(det, a, isMin) || (t.signal_values || []).map((v) => num(v, 0)).join(" · ")}</b></div>
+    ${afterLine(a.after ? { later: [], next: a.after.next } : null)}
+    ${t.note ? `<div class="note">📝 ${esc(t.note)}</div>` : ""}
+    ${games.length ? `<div class="after"><small class="muted">სიგნალის შემდეგ:</small> ${gameChips(t, isMin, 5)}</div>
+      <div class="facts"><span>📊 ${f.played} თამაშის საშუალო: <b>${num(f.avg)}</b> (სიგნალამდე ${num(t.baseline)})</span>
+        ${!isMin && f.avg_minutes != null ? `<span>⏱ წუთი: ${num(f.avg_minutes)}${f.minutes_baseline ? ` (ჩვეულებრივ ${num(f.minutes_baseline)})` : ""}</span>` : ""}
+        ${f.over + f.under ? `<span>🎯 ხაზზე მეტი ${f.over} / ნაკლები ${f.under}</span>` : ""}</div>` : ""}
+    ${lineNow || t.line_at_mark != null ? `<div class="mline">ბაზრის ხაზი: ${t.line_at_mark != null ? `<span class="muted">მონიშვნისას</span> <b>${num(t.line_at_mark)}</b>` : ""}${t.line_at_mark != null && lineNow ? ` <span class="arrow">→</span> ` : ""}${lineNow ? `<span class="muted">შემდეგი მატჩი (${esc(gameWhen(lineNow.date, { player: t.player_id }))})</span> <b>${num(lineNow.line)}</b>` : ""}</div>` : ""}
+    ${an ? `<div class="pick">${pickPill(an.outlook, an.line, r.bet)}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + factTxt(an.actual, an.actual_minutes), GRADE[an.grade][1])}` : ""}${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b></span>` : ""}</div>` : ""}
+    ${r.headline ? `<p class="hl">${esc(r.headline)}</p>` : ""}
+    ${tConcl(t)}
+    <div class="more">${nc ? `💬 ${nc} · ` : ""}${t.obs.length ? `📓 ${t.obs.length} · ` : ""}სრულად ›</div></div>`;
 }
 function proposalMini(x) {
   const r = x.result || {};
