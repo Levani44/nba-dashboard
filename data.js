@@ -13,7 +13,7 @@ function qs(params) {
 }
 
 /* paging needs a unique order, else rows can be skipped or doubled between pages: always end with the primary key */
-const PK = { player_game_stats: ["game_id", "player_id"], daily_reports: ["report_date"], watchlist: ["player_id"] };
+const PK = { player_game_stats: ["game_id", "player_id"], daily_reports: ["report_date"], watchlist: ["player_id"], notify_marks: ["alert_id"] };
 function pkOrder(table, order) {
   const have = new Set((order || "").split(",").map((o) => o.split(".")[0]));
   return [order, ...(PK[table] || ["id"]).filter((c) => !have.has(c)).map((c) => c + ".asc")].filter(Boolean).join(",");
@@ -425,7 +425,7 @@ async function apiWatch(q) {
   const archived = q.archived === "1";
   const rows = await sb("tracked_signals", { select: "*", active: `eq.${!archived}`, order: "created_at.desc" });
   if (!rows.length) return { archived, items: [], feed: archived ? [] : await watchFeed().catch(() => []), players: await players() };
-  const [alerts, obs, feed, p, ot, an, brainRuns, reqs, props] = await Promise.all([
+  const [alerts, obs, feed, p, ot, an, brainRuns, reqs, props, marks, tg] = await Promise.all([
     sb("alerts", { select: "*", id: `in.(${rows.map((r) => r.alert_id).join(",")})` }).then(decorateAlerts),
     sb("tracked_observations", { select: "*", tracked_id: `in.(${rows.map((r) => r.id).join(",")})`, order: "obs_date.desc,id.desc" }),
     archived ? [] : watchFeed().catch(() => []), players(), otGames(),
@@ -434,13 +434,16 @@ async function apiWatch(q) {
     sb("agent_runs", { select: "started_at,status,details", agent: "eq.watch_brain", started_at: `gte.${daysAgo(30)}`, order: "id.desc" }, { all: false }).catch(() => []),
     sb("brain_requests", { select: "tracked_id,status,created_at", status: "eq.pending" }).catch(() => []),
     sb("brain_proposals", { select: "*", status: "eq.ok", proposal_date: `gte.${daysAgo(3)}`, order: "proposal_date.desc,score.desc" }).catch(() => []),
+    sb("notify_marks", { select: "alert_id", active: "eq.true", order: "alert_id.asc" }, { all: false }).catch(() => []),
+    sb("tg_messages", { select: "id,alert_id,game_id,kind,body,status,created_at", created_at: `gte.${daysAgo(3)}`, order: "id.asc" }).catch(() => []),
   ]);
+  const bell = new Set(marks.map((m) => m.alert_id)), msgs = (id) => tg.filter((m) => m.alert_id === id);
   const am = byId(alerts), byT = {}, anT = {};
   for (const o of obs) (byT[o.tracked_id] ||= []).push(o);
   for (const x of an) (anT[x.tracked_id] ||= []).push(x);
   const items = rows.map((r) => {
     const list = anT[r.id] || [];
-    return { ...r, alert: am[r.alert_id] || null, obs: byT[r.id] || [], ot,
+    return { ...r, notify: bell.has(r.alert_id), tg: msgs(r.alert_id), alert: am[r.alert_id] || null, obs: byT[r.id] || [], ot,
       analysis: list.find((x) => x.status === "ok") || null, detect: list[0] || null,
       deepPending: reqs.some((q) => q.tracked_id === r.id) };
   }).sort((a, b) => (statRank(a.stat) - statRank(b.stat)) || b.created_at.localeCompare(a.created_at));
@@ -449,7 +452,7 @@ async function apiWatch(q) {
   const brain = { runs: brainRuns.length, last: brainRuns[0] || null, tokens_today: tok(todayRuns), tokens_30d: tok(brainRuns), usd_today: usd(todayRuns), usd_30d: usd(brainRuns),
     analysed_30d: brainRuns.reduce((s, r) => s + (+r.details?.analysed || 0), 0),
     record: brainRuns.find((r) => r.details?.record && r.details.record.won != null)?.details.record || null };
-  const proposals = props.map((x) => ({ ...x, name: p[x.player_id]?.full_name || x.player_id, headshot: p[x.player_id]?.headshot_url }));
+  const proposals = props.map((x) => ({ ...x, notify: bell.has(x.alert_id), tg: msgs(x.alert_id), name: p[x.player_id]?.full_name || x.player_id, headshot: p[x.player_id]?.headshot_url }));
   return { archived, items, feed, players: p, brain, proposals };
 }
 
@@ -715,4 +718,9 @@ async function chatSend(alertId, body, opus) {
   const a = getAuth();
   return rpc("dash_chat_send", { p_code: a.code, p_alert_id: alertId, p_author: a.name, p_body: body, p_opus: !!opus });
 }
-window.NBA = { chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
+/* 🔔 Telegram marks (agents/notify.py), Levan 2026-12-19 */
+async function notifySet(alertId, active) {
+  const a = getAuth();
+  await rpc("dash_notify_set", { p_code: a.code, p_alert_id: alertId, p_active: active, p_by: a.name });
+}
+window.NBA = { notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };

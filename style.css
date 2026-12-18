@@ -404,3 +404,5 @@ h2.wgh small { font-weight: 400; font-size: 12.5px; }
 .chatlog .cst { display: block; margin-top: 4px; color: var(--muted); }
 .chatform textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: inherit; }
 .chatbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; }
+tr.grow td { font-weight: 600; padding-top: 14px; border-bottom: 1px solid var(--line); white-space: normal; }
+tr.grow.g0 td { color: var(--good); }

@@ -608,7 +608,7 @@ function integrityBar(r, late) {
 }
 /* where the decision stands (agents/stages.py, Levan 2026-12-19): forecast until the 🖐 decision (23:00-00:30, the bet he can
    make by hand) and the 🤖 final one (15-30 min before tip) */
-const STAGE_KA = { prelim: ["🕒 წინასწარი ვარაუდი", "mute"], confident: ["✅ ვარაუდი: დარწმუნებულია", "good"], waiting: ["⏳ ცნობას ელოდება", "warn"],
+const STAGE_KA = { prelim: ["🕒 წინასწარი ვარაუდი", "mute"], confident: ["🟢 არაფერს ველოდებით", "good"], waiting: ["⏳ ცნობას ელოდება", "warn"],
   doubtful: ["⚠️ საეჭვოა, ფსონი არ არის", "mute"], recheck: ["🔄 თავიდან ფიქრობს", "warn"], final_yes: ["🤖 საბოლოო ფსონი", "good"], final_no: ["🤖 საბოლოო: ფსონი არ არის", "mute"] };
 const sideLine = (b) => `${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)}`;
 const stagePill = (r) => { const s = STAGE_KA[r?.stage?.state]; return s ? pill(s[0], s[1]) : ""; };
@@ -631,6 +631,28 @@ function stageBox(r, mini = false) {
     ${mini ? "" : `${s.lineup?.starters?.length ? `<p class="muted">🏀 ხუთეული${s.lineup.confirmed ? "" : " (ჯერ სავარაუდო)"}: ${esc(s.lineup.starters.join(", "))}</p>` : ""}
       ${log.length > 1 ? `<details class="obslog"><summary>როგორ იცვლებოდა (${log.length})</summary>${log.map((x) => `<div><small class="muted">${esc(geTip(x.at) || "")}</small> ${esc((STAGE_KA[x.state] || [x.state])[0])}${SIDE_KA[x.outlook] ? ` · ${SIDE_KA[x.outlook]}` : ""} · ${esc(x.text || "")}</div>`).join("")}</details>` : ""}
       <small class="muted">ბოლო შემოწმება: ${esc(geTip(s.checked_at) || "")}</small>`}</div>`;
+}
+/* 0 = nothing is awaited and the brain has a bet, 1 = waits for news, 2 = no bet / not analysed yet (Levan 2026-12-19) */
+const readyGroup = (r) => ({ confident: 0, final_yes: 0, prelim: 0, waiting: 1, recheck: 1 }[r?.stage?.state] ?? 2);
+/* 🔔 Telegram: the news came, the brain thought again and still bets -> one message (agents/notify.py) */
+const TG_KA = { sent: "გაიგზავნა", failed: "ვერ გაიგზავნა", no_bot: "Telegram ჯერ დაკავშირებული არ არის" };
+const bellBtn = (x, id) => `<button class="chip sm ${x.notify ? "on" : ""}" data-bell="${id}" data-on="${x.notify ? 1 : 0}" title="როცა ცნობა მოვა და ტვინი ფსონს მაინც დადებს, Telegram-ზე მოგწერს">${x.notify ? "🔔 მომწერს Telegram-ზე" : "🔕 მომწერე, როცა გაირკვება"}</button>`;
+const tgLog = (x) => (x.tg?.length ? `<details class="obslog"><summary>📨 Telegram (${x.tg.length})</summary>${x.tg.map((m) => `<div><small class="muted">${esc(geTip(m.created_at))} · ${TG_KA[m.status] || ""}</small><br>${esc(m.body).replace(/\n/g, "<br>")}</div>`).join("")}</details>` : "");
+/* 🔎 why he was on the other side of this line before, and is tonight the same (agents/line_cases.py + the brain's words) */
+const STAT1_KA = { points: "ქულა", rebounds: "მოხსნა", assists: "პასი", blocks: "ბლოკი", fg3m: "სამქულიანი", steals: "ჩაჭრა" };
+const CAUSE_KA = { less_time: "ნაკლები დრო ჰქონდა", normal_time_low_output: "ჩვეულებრივი დრო, ცუდი თამაში", more_time: "მეტი დრო ჰქონდა", normal_time: "ჩვეულებრივი დრო" };
+function lineBox(r, stat) {
+  const c = r?.line_cases;
+  if (!c || c.error || c.line == null) return "";
+  const V = { supports: ["არჩევანს ამაგრებს", "good"], against: ["არჩევანის საწინააღმდეგოა", "bad"], mixed: ["ორივე მხარეს ამბობს", "mute"] }[r.line_check_verdict];
+  const part = (k, g) => (g.n ? `<li><b>${k} ${num(c.line)}: ${g.n} თამაში</b>, საშუალოდ ${num(g.avg_minutes, 0)} წუთი და ${num(g.avg_value)} ${esc(STAT1_KA[stat] || STAT_KA[stat] || stat)}${g.got_less_time ? `. ${g.got_less_time}-ში ჩვეულებრივზე ნაკლები დრო ჰქონდა` : g.got_more_time ? `. ${g.got_more_time}-ში ჩვეულებრივზე მეტი დრო ჰქონდა` : ""}</li>` : "");
+  const like = (c.like_tonight || []).filter((l) => l.n).map((l) => { const i = Object.entries(l.if || {}).map(([n, v]) => `${n} ${v === "out" ? "არ თამაშობდა" : "თამაშობდა"}`).join(", ");
+    return `<li>დღევანდელის ${l.match === "exact" ? "მსგავსი" : "თითქმის მსგავსი"} შემადგენლობით${i ? ` (${esc(i)})` : ""}: ${l.n} თამაში, ▲ ${l.over} / ▼ ${l.under}, საშუალოდ ${num(l.avg_value)} ${esc(STAT1_KA[stat] || "")} და ${num(l.avg_minutes, 0)} წუთი</li>`; }).join("");
+  const rows = [...(c.under.last_games || []).map((g) => [g, "▼", "down"]), ...(c.over.last_games || []).map((g) => [g, "▲", "up"])].sort((a, b) => b[0].date_ge.split(".").reverse().join("").localeCompare(a[0].date_ge.split(".").reverse().join("")));
+  return `<div class="stage linechk"><div class="fbh">🔎 ამ ხაზზე ადრე რა ხდებოდა ${V ? pill(V[0], V[1]) : ""}</div>${r.line_check ? `<p style="margin:6px 0">${esc(r.line_check)}</p>` : ""}
+    <ul class="plan">${part("ნაკლები", c.under)}${part("მეტი", c.over)}${like}</ul>
+    <details class="obslog"><summary>თამაშები: რატომ და ვინ აკლდა</summary><div class="table-wrap"><table><thead><tr><th>თამაში</th><th class="num">${esc(STAT_KA[stat] || stat)}</th><th class="num">წუთი</th><th>მიზეზი</th><th>ვინ აკლდა</th></tr></thead><tbody>
+      ${rows.map(([g, m, cl]) => `<tr><td>${esc(g.date_ge)} ${esc(g.opp)}</td><td class="num ${cl}">${m} ${num(g.value, 0)}</td><td class="num">${num(g.minutes, 0)}</td><td>${CAUSE_KA[g.cause] || ""}</td><td>${esc((g.key_teammates_out || []).join(", ")) || '<span class="muted">არავინ</span>'}</td></tr>`).join("")}</tbody></table></div></details></div>`;
 }
 /* 💬 small chat with the brain on the full card */
 const chatBox = (alertId) => `<div class="chatbox" data-chat="${alertId}"><div class="fbh">💬 ჰკითხე ტვინს</div><div class="chatlog"><p class="muted">იტვირთება…</p></div>
@@ -822,8 +844,9 @@ function watchFull(t) {
     ${heroBox({ outlook: an?.outlook, line: an?.line, bet: r.bet, grade: an?.grade, actual: an?.actual, actual_minutes: an?.actual_minutes,
       expected: an?.expected, confidence: an?.confidence, date: an?.next_game_date, player: t.player_id, stat: t.stat, r })}
     ${!an ? `<p class="muted">${t.auto_status === "finished" ? "დაკვირვება დასრულდა, ტვინი აღარ აანალიზებს" : "ტვინის ანალიზი ჯერ არ არის"}</p>` : ""}
-    ${stageBox(r)}
+    ${stageBox(r)}${tgLog(t)}
     ${whyBox(r)}
+    ${lineBox(r, t.stat)}
     ${teamTiles(r)}
     ${lessonLine(r)}
     ${chatBox(t.alert_id)}
@@ -843,7 +866,7 @@ function watchFull(t) {
       ${fold(k + "m", `💬 კომენტარები (${cmts.length})`, `<div class="comments">${cmts.map((c) => `<div class="cmt"><b>${esc(c.author)}</b> <small class="muted">${fmtDate(c.created_at)}</small><div>${esc(c.body)}</div></div>`).join("")}
         <form class="cform" data-alert="${t.alert_id}" data-auto="0"><input name="body" placeholder="კომენტარი…" maxlength="2000" autocomplete="off"><button class="btn sm">➤</button></form></div>`, cmts.length > 0)}
     </div>
-    <div class="actions">${t.active && t.auto_status !== "finished" ? `<button class="chip sm deepbtn" data-deep="${t.id}" ${t.deepPending ? "disabled" : ""} title="სრული კვლევა: მეტოქის სტილი, ვინ დაიცავს, სასტარტოები, სცენარები. ~120-150k ტოკენი">${t.deepPending ? "⏳ ღრმა ანალიზი რიგშია" : "🔬 ღრმა ანალიზი"}</button>` : ""}
+    <div class="actions">${t.active && t.auto_status !== "finished" ? bellBtn(t, t.alert_id) + `<button class="chip sm deepbtn" data-deep="${t.id}" ${t.deepPending ? "disabled" : ""} title="სრული კვლევა: მეტოქის სტილი, ვინ დაიცავს, სასტარტოები, სცენარები. ~120-150k ტოკენი">${t.deepPending ? "⏳ ღრმა ანალიზი რიგშია" : "🔬 ღრმა ანალიზი"}</button>` : ""}
       <button class="chip sm" data-track="${t.alert_id}" data-on="${t.active ? 1 : 0}">${t.active ? "✕ შეწყვეტა" : "↩ განახლება"}</button></div></div>`;
 }
 /* signals the brain picked and analysed on its own (agents/watch_brain.py scout) */
@@ -865,8 +888,9 @@ function proposalFull(x) {
     <div class="ptop"><p class="muted">იტვირთება…</p></div>
     ${heroBox({ outlook: x.outlook, line: x.line, bet: r.bet, grade: x.grade, actual: x.actual, actual_minutes: x.actual_minutes,
       expected: x.expected, confidence: x.confidence, date: x.next_game_date || x.proposal_date, player: x.player_id, stat: x.stat, r })}
-    ${stageBox(r)}
+    ${stageBox(r)}${tgLog(x)}
     ${whyBox(r)}
+    ${lineBox(r, x.stat)}
     ${teamTiles(r)}
     ${lessonLine(r)}
     ${chatBox(x.alert_id)}
@@ -875,7 +899,7 @@ function proposalFull(x) {
       ${fold(k + "f", `🔮 რა მოქმედებს შემდეგ მატჩზე${r.forecast?.factors?.length ? ` (${r.forecast.factors.length})` : ""}`, forecastBlock(r, x.next_game_date || x.proposal_date, x.player_id))}
       ${fold(k + "b", "🧠 დეტალები · სრული ანალიზი", pConcl(x) + (r.headline ? `<p class="hl">${esc(r.headline)}</p>` : "") + body)}
     </div>
-    <div class="actions"><button class="chip sm" data-track="${x.alert_id}" data-on="0">👁 დაკვირვებაში დამატება</button></div></div>`;
+    <div class="actions">${GRADE[x.grade] ? "" : bellBtn(x, x.alert_id)}<button class="chip sm" data-track="${x.alert_id}" data-on="0">👁 დაკვირვებაში დამატება</button></div></div>`;
 }
 
 
@@ -938,11 +962,12 @@ function todayBets(items, props) {
   const mine = new Set(items.filter((t) => t.active !== false).map((t) => t.player_id + "|" + t.stat));
   (props || []).forEach((x) => { if (!mine.has(x.player_id + "|" + x.stat) && ["over", "under"].includes(x.outlook) && !GRADE[x.grade]) rows.push({ key: `p${x.alert_id}_${x.proposal_date}`, name: x.name, stat: x.stat, outlook: x.outlook, line: x.line, bet: x.result?.bet, r: x.result, date: x.next_game_date || x.proposal_date, player: x.player_id, src: "💡" }); });
   const up = rows.map((r) => ({ ...r, tip: window.NBA.tipOfPlayer(r.player, r.date) })).filter((r) => !r.tip || Date.now() < new Date(r.tip).getTime() + 3 * 36e5)
-    .sort((a, b) => String(a.tip || a.date).localeCompare(String(b.tip || b.date)) || statRank(a.stat) - statRank(b.stat));
+    .sort((a, b) => readyGroup(a.r) - readyGroup(b.r) || String(a.tip || a.date).localeCompare(String(b.tip || b.date)) || statRank(a.stat) - statRank(b.stat));
   if (!up.length) return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით</h2><p class="muted" style="margin:0">მომავალ მატჩებზე ტვინს ჯერ არჩევანი არ აქვს. ახალი დასკვნები ჩნდება 15:00-ის გაშვების და 23:00-ის მთავარი ანალიზის შემდეგ.</p></div>`;
   return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით <small class="muted" style="font-weight:400">მომავალი მატჩები · 💡 = ტვინის შეთავაზება · 🧪 = საცდელი (ტვინის აზრით არ ღირს)</small></h2>
     <div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>სტატისტიკა</th><th>ფსონი</th><th>სტატუსი</th><th>რიცხვებში</th></tr></thead><tbody>
-    ${up.map((r) => { const o = sideOdds(r.outlook, r.line, r.bet); return `<tr class="click" data-open="${esc(r.key)}"><td>${esc(gameWhen(r.date, { player: r.player }))}</td><td><b>${esc(r.name || "")}</b> ${r.src}</td><td>${esc(STAT_KA[r.stat] || r.stat)}</td>
+    ${up.map((r, i) => { const o = sideOdds(r.outlook, r.line, r.bet), gr = readyGroup(r.r);
+      return `${!i || readyGroup(up[i - 1].r) !== gr ? `<tr class="grow g${gr}"><td colspan="6">${W_GROUPS[gr][0]} <small class="muted">${W_GROUPS[gr][1]}</small></td></tr>` : ""}<tr class="click" data-open="${esc(r.key)}"><td>${esc(gameWhen(r.date, { player: r.player }))}</td><td><b>${esc(r.name || "")}</b> ${r.src}</td><td>${esc(STAT_KA[r.stat] || r.stat)}</td>
       <td>${pill(`${r.outlook === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(r.line)}${o ? ` · ${o}` : ""}`, r.outlook === "over" ? "good" : "bad")}</td><td>${r.r?.stage ? `${stagePill(r.r)}${handLine(r.r)}` : r.bet?.placed ? (r.src === "🧪" ? "🧪 საცდელი" : r.bet?.tier === "low" ? "🎯 დაიდო <small class=\"muted\">(დაბალი)</small>" : "🎯 დაიდო") : `<small class="muted">${esc(r.bet?.why_not || "არა")}</small>`}</td><td>${edgeTxt(r.bet)}</td></tr>`; }).join("")}
     </tbody></table></div></div>`;
 }
@@ -1064,8 +1089,8 @@ function proposalMini(x) {
     concl: pConcl(x) });
 }
 /* groups on "my watch" tab: brain has a side → no call yet / skip → finished */
-const wGroup = (t) => (t.auto_status === "finished" || !t.active ? 2 : ["over", "under"].includes(t.analysis?.outlook) ? 0 : 1);
-const W_GROUPS = [["🎯 ტვინს აქვს არჩევანი", "შემდეგ მატჩზე მეტი/ნაკლები"], ["⏸ ჯერ არ ღირს / ელოდება", "ტვინი ფსონს არ ურჩევს ან ანალიზი ჯერ არ არის"], ["✓ დასრულებული", "10 თამაში გავიდა, მხოლოდ ისტორია"]];
+const wGroup = (t) => (t.auto_status === "finished" || !t.active ? 3 : GRADE[t.analysis?.grade] ? 2 : readyGroup(t.analysis?.result));
+const W_GROUPS = [["🟢 არაფერს ველოდებით", "არჩევანი მზადაა, გასარკვევი აღარაფერია"], ["⏳ ცნობას ველოდებით", "ვიღაცის თამაშზეა დამოკიდებული"], ["⏸ ფსონი არ არის", "საეჭვოა, არ ღირს ან ანალიზი ჯერ არ არის"], ["✓ დასრულებული", "10 თამაში გავიდა, მხოლოდ ისტორია"]];
 let warch = false, wtab = localStorage.getItem("wtab") || "mine";
 async function watchView() {
   const d = await api(`/api/watch?archived=${warch ? 1 : 0}`);
@@ -1137,6 +1162,12 @@ function openWatch(key, full) {
   mb.querySelectorAll("details.fold").forEach((el) => el.addEventListener("toggle", () => { el.open ? wOpen.add(el.dataset.k) : wOpen.delete(el.dataset.k); }));
   bindAlertActions(mb, again);
   bindChat(mb);
+  mb.querySelectorAll("[data-bell]").forEach((b) => (b.onclick = async () => {
+    if (!(await requireAuth())) return;
+    const on = b.dataset.on !== "1";
+    try { await window.NBA.notifySet(+b.dataset.bell, on); window.NBA.clearCache(); toast(on ? "🔔 მოგწერს, როცა გაირკვება და ფსონი იდება" : "🔕 გამოირთო"); again(); }
+    catch (e) { toast("შეცდომა: " + e.message); }
+  }));
   mb.querySelectorAll("[data-deep]").forEach((b) => (b.onclick = async () => {
     if (!(await requireAuth())) return;
     try { await window.NBA.brainRequest(+b.dataset.deep); toast("🔬 რიგშია: გაკეთდება შემდეგ განახლებაზე (ყოველ 2 საათში 17:00-01:00, ან 15:00)"); again(); }
