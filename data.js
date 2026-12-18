@@ -414,7 +414,7 @@ async function apiAlerts(q) {
 async function brainBetLog() {
   const [bets, tr, p] = await Promise.all([
     sb("paper_bets", { select: "id,strategy,game_id,game_date,player_id,player_name,stat,side,line,odds,implied_prob,model_prob,placed,result,actual,actual_minutes,profit,details,created_at",
-      mode: "eq.live", strategy: "in.(brain,brain_lean)", order: "game_date.desc,id.desc" }),
+      mode: "eq.live", strategy: "in.(brain,brain_lean,brain_early)", order: "game_date.desc,id.desc" }),
     sb("tracked_signals", { select: "player_id,stat" }).catch(() => []), players()]);
   const mine = new Set(tr.map((t) => t.player_id + "|" + t.stat));
   return bets.map((b) => ({ ...b, name: p[b.player_id]?.full_name || b.player_name || b.player_id,
@@ -706,7 +706,13 @@ async function brainRequest(trackedId) {
 /* Claude usage of the agents (watch_brain, brain_rnd, claude_research) for the 5-hour meter, Levan 2026-12-17 */
 async function claudeUsage(days = 3) {
   const since = new Date(Date.now() - days * 864e5).toISOString();
-  return sb("agent_runs", { select: "id,agent,started_at,finished_at,status,details", agent: "in.(watch_brain,brain_rnd,claude_research)",
+  return sb("agent_runs", { select: "id,agent,started_at,finished_at,status,details", agent: "in.(watch_brain,brain_rnd,claude_research,brain_chat)",
     started_at: `gte.${since}`, order: "id.asc" });
 }
-window.NBA = { claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
+/* 💬 chat on a signal / proposal card: the PC answers within about a minute (agents/chat.py), Levan 2026-12-18 */
+const chatLoad = (alertId) => sb("brain_chat", { select: "id,role,author,body,status,opus,sources,brain_note,not_before,created_at", alert_id: `eq.${alertId}`, order: "id.asc" });
+async function chatSend(alertId, body, opus) {
+  const a = getAuth();
+  return rpc("dash_chat_send", { p_code: a.code, p_alert_id: alertId, p_author: a.name, p_body: body, p_opus: !!opus });
+}
+window.NBA = { chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };

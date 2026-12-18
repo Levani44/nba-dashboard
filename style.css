@@ -390,3 +390,17 @@ h2.wgh small { font-weight: 400; font-size: 12.5px; }
 .uchart .ul { fill: none; stroke: var(--accent); stroke-width: 2.5; }
 .uchart .ucap { stroke: var(--bad); stroke-dasharray: 5 4; stroke-width: 1.5; }
 .uchart .ut { fill: var(--muted); font-size: 11px; }
+
+/* decision stage + chat (2026-12-19) */
+.stage { margin: 8px 0; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); font-size: 13.5px; line-height: 1.5; }
+.stage.confident, .stage.final_yes { border-color: color-mix(in srgb, var(--good) 45%, var(--line)); }
+.stage .sthand, td .sthand { margin-top: 6px; }
+.sthand.no { color: var(--muted); }
+.stage .plan { margin: 6px 0 0; padding-left: 18px; }
+.chatbox { margin: 12px 0; padding: 12px 14px; border: 1px solid var(--line); border-radius: 12px; }
+.chatlog { max-height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+.chatlog .cm { max-width: 88%; padding: 8px 11px; border-radius: 12px; border: 1px solid var(--line); font-size: 14px; line-height: 1.5; overflow-wrap: anywhere; }
+.chatlog .cm.user { align-self: flex-end; background: var(--good-soft); }
+.chatlog .cst { display: block; margin-top: 4px; color: var(--muted); }
+.chatform textarea { width: 100%; box-sizing: border-box; resize: vertical; font: inherit; font-size: 16px; padding: 8px 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--panel); color: inherit; }
+.chatbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; }
