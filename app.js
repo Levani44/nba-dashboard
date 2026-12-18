@@ -606,7 +606,7 @@ function integrityBar(r, late) {
     : `ESPN-თან შედარებულია ${x.rows_checked || 0} ჩანაწერი${n ? `, გასწორდა ${n}` : ""}${x.open_issues?.length ? `, ღიაა ${x.open_issues.length} პრობლემა` : ", ყველაფერი ემთხვევა"}`;
   return `<div class="card" style="margin:0 0 14px;padding:10px 14px">${pill(bad ? "⚠ მონაცემები" : "✓ მონაცემები", bad ? "bad" : "good")} ${txt}${r ? ` <small class="muted">${fmtDate(r.finished_at || r.started_at)}</small>` : ""}${late ? ` ${pill(`${late} მატჩის შედეგი ჯერ არ ჩატვირთულა`, "warn")}` : ""}</div>`;
 }
-/* where the decision stands (agents/stages.py, Levan 2026-12-19): forecast until the 🖐 decision (02:15-03:00, the bet he can
+/* where the decision stands (agents/stages.py, Levan 2026-12-19): forecast until the 🖐 decision (23:00-00:30, the bet he can
    make by hand) and the 🤖 final one (15-30 min before tip) */
 const STAGE_KA = { prelim: ["🕒 წინასწარი ვარაუდი", "mute"], confident: ["✅ ვარაუდი: დარწმუნებულია", "good"], waiting: ["⏳ ცნობას ელოდება", "warn"],
   doubtful: ["⚠️ საეჭვოა, ფსონი არ არის", "mute"], recheck: ["🔄 თავიდან ფიქრობს", "warn"], final_yes: ["🤖 საბოლოო ფსონი", "good"], final_no: ["🤖 საბოლოო: ფსონი არ არის", "mute"] };
@@ -1116,7 +1116,7 @@ function betLog(bets, src) {
   const kind = (b) => (b.strategy === "brain_early" ? "🖐" : b.details?.stage ? "🤖" : "");
   const part = (k) => { const l = list.filter((b) => kind(b) === k), d = l.filter((b) => b.result === "won" || b.result === "lost"), v = d.filter((b) => b.result === "won").length, u = l.reduce((a, b) => a + (+b.profit || 0), 0);
     return l.length ? `✓ ${v} / ✗ ${d.length - v} · <span class="${u >= 0 ? "up" : "down"}">${u >= 0 ? "+" : ""}${u.toFixed(2)} ერთ.</span>` : "ჯერ არ არის"; };
-  const kinds = `<p class="muted" style="margin:0 0 10px">🖐 ხელით დასადები (02:15-03:00): ${part("🖐")} &nbsp;·&nbsp; 🤖 საბოლოო (მატჩამდე 15-30 წუთი): ${part("🤖")} &nbsp;·&nbsp; ძველი წესით (19.12-მდე): ${part("")}</p>`;
+  const kinds = `<p class="muted" style="margin:0 0 10px">🖐 ხელით დასადები (23:00-00:30): ${part("🖐")} &nbsp;·&nbsp; 🤖 საბოლოო (მატჩამდე 15-30 წუთი): ${part("🤖")} &nbsp;·&nbsp; ძველი წესით (19.12-მდე): ${part("")}</p>`;
   return `<div class="card mt"><h2>${title} <small class="muted" style="font-weight:400">ფულის გარეშე, 1 ერთეული თითოზე · ✓ ${w} / ✗ ${done.length - w}${done.length ? ` (${Math.round(100 * w / done.length)}%)` : ""} · <span class="${units >= 0 ? "up" : "down"}">${units >= 0 ? "+" : ""}${units.toFixed(2)} ერთ.</span>${open ? ` · ${open} ელოდება შედეგს` : ""}</small></h2>${kinds}
     <div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>სტატისტიკა</th><th>ფსონი</th><th class="num">კოეფ.</th><th class="num">ტვინის შანსი</th><th class="num">ფაქტი</th><th>შედეგი</th><th class="num">ერთ.</th></tr></thead><tbody>
     ${list.map((b) => { const r = RES_KA[b.result], p = b.details?.brain_prob ?? b.model_prob;
@@ -1154,7 +1154,7 @@ const STRAT = {
   compensation: ["კომპენსაცია", "ცალკე სტრატეგია: მოთამაშე გუნდის ბოლო 2 თამაშში ზედიზედ საშუალოზე 25%+ ზემოთ იყო → „ნაკლები“, 25%+ ქვემოთ → „მეტი“ (თითქოს საშუალო უნდა დაბალანსდეს). ფილტრის გარეშე: ვამოწმებთ თვითონ იდეას. ბექტესტში მინუსში იყო."],
   compensation_inj: ["კომპენსაცია + თანაგუნდელი", "იგივე სერია, მაგრამ ფსონი მხოლოდ მაშინ, როცა სერია მთავარი თანაგუნდელის (25+ წუთი) არყოფნისას იყო და ის შემდეგ თამაშში ბრუნდება. მხოლოდ ქულები. ბექტესტი: ცხელი → ნაკლები 24–13 (65%)."],
   brain: ["ტვინი", "ტვინის საკუთარი ფსონი (სატესტო, ფულის გარეშე) მონიშნულ და თვითონ არჩეულ სიგნალებზე. 19.12-დან ეს საბოლოო ფსონია: იდება მატჩამდე 15-30 წუთით ადრე, როცა ტრავმები და ხუთეული ცნობილია."],
-  brain_early: ["ტვინი: 🖐 ხელით დასადები", "იგივე სიგნალები, ოღონდ გადაწყვეტილება 02:15-03:00-ზე, სანამ დაიძინებ. მერე აღარ იცვლება. ცალკე ითვლება, რომ ვნახოთ, რამდენს გვაკლებს ადრე დადება."],
+  brain_early: ["ტვინი: 🖐 ხელით დასადები", "იგივე სიგნალები, ოღონდ გადაწყვეტილება 23:00-00:30-ზე, სანამ დაიძინებ. მერე აღარ იცვლება. ცალკე ითვლება, რომ ვნახოთ, რამდენს გვაკლებს ადრე დადება."],
   brain_lean: ["ტვინი: საცდელი", "როცა ტვინი ამბობს „არ ღირს“, მაინც იდება ფსონი იმ მხარეს, საითაც მისი მოლოდინი ხაზს სცდება (17.12-დან). ცალკე ითვლება, რომ ვნახოთ, „არ ღირს“ მართლა არ ღირს თუ არა."],
   control: ["საკონტროლო", "ყველა ქულის „ნაკლები“, მოდელის გარეშე. აჩვენებს, რამდენს აგებს ბრმა ფსონი (ბაზრის საკომისიო)."],
 };
