@@ -641,6 +641,11 @@ const tgLog = (x) => (x.tg?.length ? `<details class="obslog"><summary>📨 Tele
 /* 🔎 why he was on the other side of this line before, and is tonight the same (agents/line_cases.py + the brain's words) */
 const STAT1_KA = { points: "ქულა", rebounds: "მოხსნა", assists: "პასი", blocks: "ბლოკი", fg3m: "სამქულიანი", steals: "ჩაჭრა" };
 const CAUSE_KA = { less_time: "ნაკლები დრო ჰქონდა", normal_time_low_output: "ჩვეულებრივი დრო, ცუდი თამაში", more_time: "მეტი დრო ჰქონდა", normal_time: "ჩვეულებრივი დრო" };
+/* 🧩 the facts behind the call: why each happened and whether the cause is still there (Levan 2026-12-19) */
+function whyChain(r) {
+  const H = { yes: ["მიზეზი ისევ ძალაშია", "good"], no: ["მიზეზი აღარ არის", "bad"], unknown: ["უცნობია", "mute"] };
+  return r?.why_chain?.length ? `<div class="stage"><div class="fbh">🧩 რატომ მოხდა და ახლა როგორ არის</div><ul class="plan">${r.why_chain.map((x) => `<li style="margin-bottom:8px"><b>${esc(x.fact)}</b> ${pill(...H[x.holds] || H.unknown)}<br><span class="muted">რატომ:</span> ${esc(x.why)}${x.then_now ? `<br><span class="muted">მაშინ და ახლა:</span> ${esc(x.then_now)}` : ""}</li>`).join("")}</ul></div>` : "";
+}
 function lineBox(r, stat) {
   const c = r?.line_cases;
   if (!c || c.error || c.line == null) return "";
@@ -846,7 +851,7 @@ function watchFull(t) {
     ${!an ? `<p class="muted">${t.auto_status === "finished" ? "დაკვირვება დასრულდა, ტვინი აღარ აანალიზებს" : "ტვინის ანალიზი ჯერ არ არის"}</p>` : ""}
     ${stageBox(r)}${tgLog(t)}
     ${whyBox(r)}
-    ${lineBox(r, t.stat)}
+    ${whyChain(r)}${lineBox(r, t.stat)}
     ${teamTiles(r)}
     ${lessonLine(r)}
     ${chatBox(t.alert_id)}
@@ -890,7 +895,7 @@ function proposalFull(x) {
       expected: x.expected, confidence: x.confidence, date: x.next_game_date || x.proposal_date, player: x.player_id, stat: x.stat, r })}
     ${stageBox(r)}${tgLog(x)}
     ${whyBox(r)}
-    ${lineBox(r, x.stat)}
+    ${whyChain(r)}${lineBox(r, x.stat)}
     ${teamTiles(r)}
     ${lessonLine(r)}
     ${chatBox(x.alert_id)}
