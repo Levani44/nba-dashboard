@@ -999,7 +999,7 @@ async function watchView() {
   let body;
   if (tab === "mine" || tab === "arch") {
     body = !items.length ? `<div class="card empty">${warch ? "არქივი ცარიელია" : "ჯერ არაფერია მონიშნული. გვერდზე „სიგნალები“ დააჭირე ღილაკს „👁 დაკვირვება“ ან დაწერე კომენტარი, და სიგნალი აქ გამოჩნდება."}</div>`
-      : warch ? grid(items) + `<div class="betlog" data-src="signal"></div>` : todayBets(items, d.proposals) + `<div class="betlog" data-src="signal"></div>` + W_GROUPS.map((g, i) => { const l = items.filter((t) => wGroup(t) === i); return l.length ? `<h2 class="wgh">${g[0]} <small class="muted">${l.length} · ${g[1]}</small></h2>${grid(l)}` : ""; }).join("");
+      : warch ? grid(items) + `<div class="betlog" data-src="all"></div>` : todayBets(items, d.proposals) + `<div class="betlog" data-src="all"></div>` + W_GROUPS.map((g, i) => { const l = items.filter((t) => wGroup(t) === i); return l.length ? `<h2 class="wgh">${g[0]} <small class="muted">${l.length} · ${g[1]}</small></h2>${grid(l)}` : ""; }).join("");
   } else if (tab === "prop") {
     body = d.proposals?.length ? `<p class="muted" style="margin:0 0 10px">ტვინმა თვითონ აარჩია, ბოლო 3 დღე. მოგწონს? დაამატე დაკვირვებაში.</p><div class="grid watchgrid">${d.proposals.map(proposalMini).join("")}</div>` : `<div class="card empty">შეთავაზებები ჯერ არ არის</div>`;
     body += `<div class="betlog" data-src="proposal"></div>`;
@@ -1029,15 +1029,15 @@ async function watchView() {
 /* 🗂 permanent archive of the brain's test bets (Levan 2026-12-18: "what we bet and what won" must never disappear) */
 const RES_KA = { won: ["✓ მოიგო", "good"], lost: ["✗ წააგო", "bad"], push: ["= ფრე", "mute"], void: ["– გაუქმდა (არ ითამაშა)", "mute"] };
 function betLog(bets, src) {
-  const list = bets.filter((b) => b.source === src && b.placed);
-  const title = src === "signal" ? "🗂 ჩემი სიგნალების სატესტო ფსონები" : "🗂 ტვინის შეთავაზებების სატესტო ფსონები";
+  const list = bets.filter((b) => (src === "all" || b.source === src) && b.placed);
+  const title = src === "all" ? "🗂 ყველა სატესტო ფსონი <small class=\"muted\" style=\"font-weight:400\">👁 = ჩემი სიგნალი · 💡 = ტვინის შეთავაზება</small>" : src === "signal" ? "🗂 ჩემი სიგნალების სატესტო ფსონები" : "🗂 ტვინის შეთავაზებების სატესტო ფსონები";
   if (!list.length) return `<div class="card mt"><h2>${title}</h2><p class="muted" style="margin:0">ჯერ ფსონი არ დადებულა.</p></div>`;
   const done = list.filter((b) => b.result === "won" || b.result === "lost"), w = done.filter((b) => b.result === "won").length;
   const units = list.reduce((a, b) => a + (+b.profit || 0), 0), open = list.filter((b) => !b.result).length;
   return `<div class="card mt"><h2>${title} <small class="muted" style="font-weight:400">ფულის გარეშე, 1 ერთეული თითოზე · ✓ ${w} / ✗ ${done.length - w}${done.length ? ` (${Math.round(100 * w / done.length)}%)` : ""} · <span class="${units >= 0 ? "up" : "down"}">${units >= 0 ? "+" : ""}${units.toFixed(2)} ერთ.</span>${open ? ` · ${open} ელოდება შედეგს` : ""}</small></h2>
     <div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>სტატისტიკა</th><th>ფსონი</th><th class="num">კოეფ.</th><th class="num">ტვინის შანსი</th><th class="num">ფაქტი</th><th>შედეგი</th><th class="num">ერთ.</th></tr></thead><tbody>
     ${list.map((b) => { const r = RES_KA[b.result], p = b.details?.brain_prob ?? b.model_prob;
-      return `<tr><td>${esc(gameWhen(b.game_date, { player: b.player_id }))}</td><td><b>${esc(b.name)}</b>${b.strategy === "brain_lean" ? " 🧪" : b.details?.tier === "low" ? ' <small class="muted">(დაბალი)</small>' : ""}</td><td>${esc(STAT_KA[b.stat] || b.stat)}</td>
+      return `<tr><td>${esc(gameWhen(b.game_date, { player: b.player_id }))}</td><td>${src === "all" ? (b.source === "signal" ? "👁 " : "💡 ") : ""}<b>${esc(b.name)}</b>${b.strategy === "brain_lean" ? " 🧪" : b.details?.tier === "low" ? ' <small class="muted">(დაბალი)</small>' : ""}</td><td>${esc(STAT_KA[b.stat] || b.stat)}</td>
         <td>${pill(`${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)}`, b.side === "over" ? "good" : "bad")}</td><td class="num">${esc(decOdds(b.odds))}</td><td class="num">${p != null ? pct(p, 0) : "–"}</td>
         <td class="num">${b.actual != null ? num(b.actual, 0) : "–"}</td><td>${r ? pill(r[0], r[1]) : '<span class="muted">⏳ ელოდება</span>'}</td><td class="num ${+b.profit > 0 ? "up" : +b.profit < 0 ? "down" : ""}">${b.profit != null ? (+b.profit > 0 ? "+" : "") + (+b.profit).toFixed(2) : ""}</td></tr>`; }).join("")}
     </tbody></table></div></div>`;
