@@ -796,8 +796,9 @@ function whyBox(r) {
   if (!r) return "";
   const sk = r.team?.skeptic;
   const rows = [
-    r.bet_reason ? (/^(მთავარი )?(საწინააღმდეგო|წინააღმდეგ)/.test(r.bet_reason) ? ["⚠️", "საწინააღმდეგო არგუმენტი", r.bet_reason] : ["✅", "მთავარი არგუმენტი", proPart(r.bet_reason) || r.bet_reason]) : null,
-    sk && !sk.error && sk.argument ? ["⚠️", "მთავარი რისკი", sk.argument] : r.cancel_if ? ["⚠️", "გეგმას ცვლის", r.cancel_if] : null,
+    r.bet_reason && !(["over", "under"].includes(r.outlook) && !["doubtful", "final_no"].includes(r.stage?.state)) ? ["⚖️", "რატომ არ არის ფსონი", [r.stage?.text, r.bet_reason].filter(Boolean).join(". ")]
+      : r.bet_reason ? (/^(მთავარი )?(საწინააღმდეგო|წინააღმდეგ)/.test(r.bet_reason) ? ["⚠️", "საწინააღმდეგო არგუმენტი", r.bet_reason] : ["✅", "მთავარი არგუმენტი", proPart(r.bet_reason) || r.bet_reason]) : null,
+    sk && !sk.error && sk.argument ? sk.side === r.outlook ? ["🧐", "სკეპტიკოსიც ამ მხარესაა", sk.argument] : ["⚠️", "სკეპტიკოსის კონტრარგუმენტი", sk.argument] : r.cancel_if ? ["⚠️", "გეგმას ცვლის", r.cancel_if] : null,
     r.market_view ? ["📉", "ბაზარი", r.market_view] : null,
   ].filter(Boolean);
   return rows.length ? `<div class="why3">${rows.map(([i, k, v]) => `<div class="wrow"><span class="wi">${i}</span><div><small>${k}</small>${esc(v)}</div></div>`).join("")}</div>` : "";
@@ -987,7 +988,7 @@ function forecastBlock(r, date, player) {
     .filter((x) => x[1]).map(([k, text]) => ({ k, text, effect: "0" }));
   if (!fs.length && !verdict) return "";
   return `<div class="fcast"><div class="fh">🔮 პროგნოზი${date ? `: ${esc(gameWhen(date, { player }))}` : ""}</div>
-    ${fs.map((x) => { const e = FX[x.effect] || FX["0"]; return `<div class="fr"><span class="fe ${e[1]}">${e[0]}</span><span><b>${esc(x.k)}:</b> ${esc(x.text)}</span></div>`; }).join("")}
+    ${fs.map((x) => { const e = FX[x.effect] || FX["0"]; return `<div class="fr"><span class="fe ${e[1]}">${x.effect === "0" ? e[0] : e[0].repeat(x.weight || 1)}</span><span><b>${esc(x.k)}:</b> ${esc(x.text)}</span></div>`; }).join("")}
     ${verdict ? `<div class="fv">⇒ ${esc(verdict)}</div>` : ""}</div>`;
 }
 
