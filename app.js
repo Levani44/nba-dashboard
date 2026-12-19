@@ -969,7 +969,7 @@ function todayBets(items, props) {
   (props || []).forEach((x) => { if (!mine.has(x.player_id + "|" + x.stat) && ["over", "under"].includes(x.outlook) && !GRADE[x.grade]) rows.push({ key: `p${x.alert_id}_${x.proposal_date}`, name: x.name, stat: x.stat, outlook: x.outlook, line: x.line, bet: x.result?.bet, r: x.result, date: x.next_game_date || x.proposal_date, player: x.player_id, src: "💡" }); });
   const up = rows.map((r) => ({ ...r, tip: window.NBA.tipOfPlayer(r.player, r.date) })).filter((r) => !r.tip || Date.now() < new Date(r.tip).getTime() + 3 * 36e5)
     .sort((a, b) => readyGroup(a.r) - readyGroup(b.r) || String(a.tip || a.date).localeCompare(String(b.tip || b.date)) || statRank(a.stat) - statRank(b.stat));
-  if (!up.length) return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით</h2><p class="muted" style="margin:0">მომავალ მატჩებზე ტვინს ჯერ არჩევანი არ აქვს. ახალი დასკვნები ჩნდება 15:00-ის გაშვების და 23:00-ის მთავარი ანალიზის შემდეგ.</p></div>`;
+  if (!up.length) return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით</h2><p class="muted" style="margin:0">მომავალ მატჩებზე ტვინს ჯერ არჩევანი არ აქვს. დღისით მხოლოდ მონაცემები გროვდება, ანალიზი 23:00-ზე კეთდება.</p></div>`;
   return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით <small class="muted" style="font-weight:400">მომავალი მატჩები · 💡 = ტვინის შეთავაზება · 🧪 = საცდელი (ტვინის აზრით არ ღირს)</small></h2>
     <div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>სტატისტიკა</th><th>ფსონი</th><th>სტატუსი</th><th>რიცხვებში</th></tr></thead><tbody>
     ${up.map((r, i) => { const o = sideOdds(r.outlook, r.line, r.bet), gr = readyGroup(r.r);
