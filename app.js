@@ -917,7 +917,7 @@ function gameBoxHtml(s, c) {
     const lo = lost(opp), lw = lost(own);
     let so = "";
     if (lo >= 40 && ["points", "fg3m", "assists", "rebounds"].includes(stat)) { so = ` მეტოქეს ${Math.round(lo)} წუთის მოთამაშეები აკლია, ამიტომ ის დასუსტებულია და ${PUSH(1)}.`; tag(1, `${opp.abbr}-ის დაკლებული შემადგენლობა`); }
-    if (lw >= 25) so += ` ${own.abbr}-ს ${Math.round(lw)} წუთის მოთამაშეები აკლია, ამიტომ ${name}-ს მეტი დრო და სროლა შეიძლება ხვდეს და ${PUSH(1)}.`; tag(1, `${own.abbr}-ის დაკლებული შემადგენლობა (მეტი დრო მისთვის)`);
+    if (lw >= 40) so += ` ${own.abbr}-ს ${Math.round(lw)} წუთის მოთამაშეები აკლია, ამიტომ ${name}-ს მეტი დრო და სროლა შეიძლება ხვდეს და ${PUSH(1)}.`; tag(1, `${own.abbr}-ის დაკლებული შემადგენლობა (მეტი დრო მისთვის)`);
     out.push(["🚑", "ვინ არ თამაშობს", parts.join(" ") + so]);
   }
   const df = pj.defense;
