@@ -4,12 +4,53 @@ const view = $("#view");
 /* Levan reads decimal (European) odds: "-110" -> "1.91", "+150" -> "2.50" (DB keeps the books' American odds) */
 const decOdds = (o) => { const s = String(o ?? "").trim().toUpperCase(), v = s === "EVEN" || s === "EV" ? 100 : Number(s);
   return !s ? "" : !isFinite(v) || Math.abs(v) < 100 ? s : (1 + (v > 0 ? v / 100 : 100 / -v)).toFixed(2); };
+/* Levan 2026-12-22: brain texts read robotic. Same mechanical fixes as common/plain_ka.py fix_plain(), applied on
+   display so old stored texts read plainly too. Only Georgian strings; numbers never change (0.60 next to "შანს" -> 60%). */
+const PK_ENDS = "(?:ისკენ|ისთვის|ისა|ის|ზეა|ზეც|ზე|ით|ად|მა|ში|თან|ია|ც|ს|ა)";
+const PK_BOOK = { "წიგნებში": "ბუკმეკერებთან", "წიგნების": "ბუკმეკერების", "წიგნები": "ბუკმეკერები", "წიგნში": "ბუკმეკერთან", "წიგნზე": "ბუკმეკერთან", "წიგნის": "ბუკმეკერის", "წიგნი": "ბუკმეკერი" };
+const PK_ROLES = { statistician: "სტატისტიკოსი", reporter: "რეპორტიორი", market: "ბაზრის ანალიტიკოსი", skeptic: "სკეპტიკოსი", boss: "ბოსი" };
+/* the code's fixed phrases, rewritten as plain reasons (they also follow "ფსონი არ დაიდო, რადგან ...") */
+const PK_PHRASES = [
+  [/^ფსონი არ არის: (.+?)\.?$/, (m, x) => `ფსონი არ არის, რადგან ${x}.`],
+  [/არგუმენტები ერთმანეთს ეწინააღმდეგება, ფსონი არ იდება/g, "მეტის და ნაკლების არგუმენტები ერთმანეთს აბალანსებს"],
+  [/ტვინმა უპირატესობა ვერ დაინახა/g, "ტვინის შანსი ბუკმეკერის შანსზე მაღალი არ აღმოჩნდა"],
+  [/ბაზრის ხაზი ჯერ არ დევს(?!,)/g, "ბუკმეკერებს ამ მატჩზე ხაზი ჯერ არ დაუდიათ"],
+  [/ბაზრის ხაზი ჯერ არ დევს, ფსონზე მერე ვიფიქრებთ/g, "ბუკმეკერებს ამ მატჩზე ხაზი ჯერ არ დაუდიათ, ფსონზე ხაზის გამოჩენის შემდეგ ვიფიქრებთ"],
+  [/საიმედოობა დაბალია/g, "ტვინი თავის შეფასებაში საკმარისად დარწმუნებული არ არის"],
+  [/გამოტოვების შანსი (\d+%)/g, (m, p) => `დიდი ალბათობით (${p}) ამ მატჩს გამოტოვებს`],
+  [/მნიშვნელოვანი არაფერია გასარკვევი/g, "გასარკვევი აღარაფერი დარჩა, გადაწყვეტილება უცვლელია"],
+  [/ბოლო წუთებში შეიცვალა: /g, "მატჩის წინ შემადგენლობა შეიცვალა: "],
+  [/\. ახალი ანალიზი ვეღარ მოესწრო, ფსონი არ არის/g, ". ტვინმა ამის გათვალისწინება მატჩამდე ვეღარ მოასწრო"],
+];
+const PK_EN = [["over", "მეტ", "მეტი"], ["under", "ნაკლებ", "ნაკლები"]].map(([en, stem, bare]) => [
+  new RegExp(`(?<![A-Za-z])${en}-(${PK_ENDS})(?![ა-ჰ])`, "gi"), stem, new RegExp(`(?<![A-Za-z])${en}-(?=[ა-ჰ])`, "gi"),
+  new RegExp(`(?<![A-Za-z])${en}(?![A-Za-z\\-])`, "gi"), bare]);
+const PK_FG3 = new RegExp(`(?<![A-Za-z])(?:fg3m|3pm)-(${PK_ENDS})(?![ა-ჰ])`, "gi");
+const PK_ROLE_RE = Object.entries(PK_ROLES).map(([en, ka]) => [new RegExp(`(?<![A-Za-z])${en}-(ისა|ის|მა|თან|ს)`, "gi"), ka.slice(0, -1)]);
+function plainKa(t) {
+  if (!/[ა-ჰ]/.test(t)) return t;
+  for (const [re, to] of PK_PHRASES) t = t.replace(re, to);
+  for (const [r1, stem, r2, r3, bare] of PK_EN) t = t.replace(r1, (m, e) => stem + e).replace(r2, stem + "ის ").replace(r3, bare);
+  t = t.replace(/(?<![A-Za-z])skip(?![A-Za-z])/gi, "ფსონის გარეშე")
+    .replace(PK_FG3, (m, e) => "სამქულიან" + e)
+    .replace(/(?<![A-Za-z])(fg3m|3pm)(?![A-Za-z])/gi, "სამქულიანი");
+  for (const [re, ka] of PK_ROLE_RE) t = t.replace(re, (m, e) => ka + e);
+  return t.replace(/#(\d{1,2})\/30/g, (m, n) => `30 გუნდიდან ${n === "1" ? "პირველი" : "მე-" + n}`)
+    .replace(/ხედვ/g, "გათვლ")
+    .replace(/(?<![ა-ჰ])ბლოუაუტ(ი|ის|ზე)(?![ა-ჰ])/g, (m, e) => "დიდი სხვაობით მოგ" + { "ი": "ება", "ის": "ების", "ზე": "ებაზე" }[e])
+    .replace(/(?<![ა-ჰ])(წიგნებში|წიგნების|წიგნები|წიგნში|წიგნზე|წიგნის|წიგნი)(?![ა-ჰ])/g, (m, w) => PK_BOOK[w])
+    .replace(/(შანს[ა-ჰ]*\s+(?:(?:დაახლოებით|მხოლოდ|არის|მეტზე|ნაკლებზე)\s+)*)0[.,](\d{1,3})(?![\d%])/g,
+      (m, pre, d) => `${pre}${d.length <= 2 ? parseInt(d.padEnd(2, "0").slice(0, 2), 10) : Math.round(parseInt(d, 10) / 10)}%`)
+    .replace(/\s*(?:->|=>)\s*/g, ", ამიტომ ")
+    .replace(/\s*(…|\.\.\.)\s*$/, ".").replace(/\s{2,}/g, " ");
+}
 /* any text shown (incl. old brain texts): American odds -> decimal, "მინუტი/მინ." -> "წუთი" */
 const fixTxt = (t) => t.replace(/(?<![\w.,/:\-])([+-])(\d{3,4})(?!\d|%|[.,]\d)/g, (m, sg, d) => decOdds(sg + d))
   .replace(/მინუტ/g, "წუთ").replace(/(?<![ა-ჰ])მინ\.?(?![ა-ჰ])/g, "წუთი")
   /* Levan 2026-12-18: basketball says "სროლა" (shot attempt), not "დარტყმა"; "ხმაური" (noise) means nothing to him */
   .replace(/დარტყმ/g, "სროლ").replace(/ხმაური/g, "შემთხვევითობა").replace(/ხმაურ/g, "შემთხვევითობ")
-  .replace(/ქაღალდის ფსონ/g, "სატესტო ფსონ").replace(/ქაღალდზე/g, "სატესტოდ (ფულის გარეშე)");
+  .replace(/ქაღალდის ფსონ/g, "სატესტო ფსონ").replace(/ქაღალდზე/g, "სატესტოდ (ფულის გარეშე)")
+  .replace(/^[\s\S]*$/, (x) => plainKa(x));
 const esc = (v) => fixTxt(String(v ?? "")).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const num = (v, d = 1) => (v === null || v === undefined || v === "" ? "–" : Number(v).toFixed(d).replace(/\.0$/, d ? ".0" : ""));
 const api = (path) => window.NBA.api(path);
@@ -778,7 +819,7 @@ function heroBox(c) {
   const big = side ? `<span class="hpick ${c.outlook}">${c.outlook === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(c.line)}</span> <span class="hstat">${esc(statKa)}</span>${o ? ` <span class="hodds">${esc(o)}</span>` : ""}`
     : `<span class="hpick none">${c.outlook ? "ფსონი არ ღირს" : "ანალიზი ჯერ არ არის"}</span>`;
   const status = GRADE[c.grade] && c.grade !== "no_call" ? pill(GRADE[c.grade][0] + factTxt(c.actual, c.actual_minutes), GRADE[c.grade][1])
-    : b.placed ? `<span title="ტვინის სატესტო ფსონი">${pill(b.lean ? "🎯 საცდელი ფსონი დაიდო" : r.stage ? "🤖 საბოლოო სატესტო ფსონი დაიდო" : "🎯 სატესტო ფსონი დაიდო", "good")}</span>` : r.stage ? stagePill(r) : side && b.why_not ? pill("ფსონი არ დაიდო: " + b.why_not, "mute") : "";
+    : b.placed ? `<span title="ტვინის სატესტო ფსონი">${pill(b.lean ? "🎯 საცდელი ფსონი დაიდო" : r.stage ? "🤖 საბოლოო სატესტო ფსონი დაიდო" : "🎯 სატესტო ფსონი დაიდო", "good")}</span>` : r.stage ? stagePill(r) : side && b.why_not ? pill("ფსონი არ დაიდო, რადგან " + b.why_not, "mute") : "";
   const prob = r.prob ?? b.prob, conf = CONF[c.confidence];
   const tiles = [
     prob != null ? [pct(prob, 0), "ტვინის შანსი", prob >= 0.6 ? "good" : prob < 0.5 ? "bad" : ""] : null,
@@ -936,7 +977,7 @@ function conclusion(c) {
     head = `${when}: ამ მატჩზე ფსონს ${played ? "არ ვაკვირდებოდით" : "არ ვაკვირდებით"}`; cls = "mute";
   }
   const lean = !side && b.placed && b.lean && b.side;
-  const betTxt = side ? (b.placed ? `🎯 სატესტო ფსონი დაიდო${b.tier === "low" ? " (დაბალი საიმედოობა)" : ""}` : b.why_not ? `ფსონი არ დაიდო: ${esc(b.why_not)}` : "")
+  const betTxt = side ? (b.placed ? `🎯 სატესტო ფსონი დაიდო${b.tier === "low" ? " (დაბალი საიმედოობა)" : ""}` : b.why_not ? `ფსონი არ დაიდო, რადგან ${esc(b.why_not)}` : "")
     : lean ? `🧪 საცდელი ფსონი დაიდო: ${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)}${b.odds ? ` (${decOdds(b.odds)})` : ""}, ტვინის აზრით უპირატესობა მცირეა`
     : (b.why_not ? `მიზეზი: ${esc(b.why_not)}` : "");
   const why = (side && c.betReason ? `<div>რატომ: ${esc(proPart(c.betReason))}</div>` : "") + (b.placed && (c.prob ?? b.prob) != null ? `<div>${edgeTxt(b, c.prob)}</div>` : "")
