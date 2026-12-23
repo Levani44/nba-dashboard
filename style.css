@@ -406,3 +406,8 @@ h2.wgh small { font-weight: 400; font-size: 12.5px; }
 .chatbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 6px; font-size: 13px; }
 tr.grow td { font-weight: 600; padding-top: 14px; border-bottom: 1px solid var(--line); white-space: normal; }
 tr.grow.g0 td { color: var(--good); }
+/* 🏀 game + opponent summary and 🔢 chances on watch cards (2026-12-23) */
+.gbox { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--line, #e3e6ea); border-radius: 12px; }
+.gbox .fbh { font-weight: 700; font-size: 13.5px; margin-bottom: 4px; }
+.gbox .gconcl { margin: 6px 0 4px; font-size: 14px; }
+.gbox.chances p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.5; }

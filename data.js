@@ -13,7 +13,7 @@ function qs(params) {
 }
 
 /* paging needs a unique order, else rows can be skipped or doubled between pages: always end with the primary key */
-const PK = { player_game_stats: ["game_id", "player_id"], daily_reports: ["report_date"], watchlist: ["player_id"], notify_marks: ["alert_id"] };
+const PK = { player_game_stats: ["game_id", "player_id"], daily_reports: ["report_date"], watchlist: ["player_id"], notify_marks: ["alert_id"], espn_predictor: ["game_id", "snap_key"], game_context: ["game_id", "team_id"], team_game_extra: ["game_id", "team_id"] };
 function pkOrder(table, order) {
   const have = new Set((order || "").split(",").map((o) => o.split(".")[0]));
   return [order, ...(PK[table] || ["id"]).filter((c) => !have.has(c)).map((c) => c + ".asc")].filter(Boolean).join(",");
@@ -679,6 +679,43 @@ async function apiCourtiq() {
   return { picks, run: runs[0] || null, teams: t };
 }
 
+/* 🏀 game + opponent summary on watch cards (Levan 2026-12-23: "how many points will each team score, how does the
+   opponent play, how much does it allow?"). Only stored data: game_lines (bookmaker), espn_predictor, games scores,
+   team_game_extra possessions, game_context rest/travel. Every source may be missing; the card says only what it has. */
+const teamForm = () => cached("teamForm", async () => {
+  const gs = (await games()).filter((g) => g.is_final && g.home_score != null && g.away_score != null);
+  const ext = await sb("team_game_extra", { select: "game_id,team_id,possessions", order: "game_id.asc,team_id.asc" }).catch(() => []);
+  const pos = {}; for (const x of ext) if (x.possessions != null) (pos[x.team_id] ||= []).push(+x.possessions);
+  const by = {};
+  for (const g of gs) for (const [tm, f, a] of [[g.home_team_id, g.home_score, g.away_score], [g.away_team_id, g.away_score, g.home_score]]) (by[tm] ||= []).push([+f, +a]);
+  const avg = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
+  const out = {};
+  for (const tm in by) { const l = by[tm], l10 = l.slice(-10);
+    out[tm] = { gp: l.length, pts: avg(l.map((x) => x[0])), opp: avg(l.map((x) => x[1])), pts10: avg(l10.map((x) => x[0])), opp10: avg(l10.map((x) => x[1])), pace: avg(pos[tm] || []) }; }
+  const rank = (k, asc) => { const ids = Object.keys(out).filter((t) => out[t][k] != null).sort((a, b) => (asc ? out[a][k] - out[b][k] : out[b][k] - out[a][k]));
+    ids.forEach((t, i) => (out[t][k + "_rank"] = i + 1)); return ids.length; };
+  const n = rank("pts", false); rank("opp", true); rank("pace", false);   // 1 = scores most / allows fewest / fastest
+  const lg = { total: avg(gs.map((g) => +g.home_score + +g.away_score)), pts: avg(gs.flatMap((g) => [+g.home_score, +g.away_score])), pace: avg(Object.values(pos).flat()), n };
+  return { teams: out, league: lg };
+}, 600000);
+async function gameSummary(pid, etD) {
+  const [p, t, gs, tf] = await Promise.all([players(), teams(), games(), teamForm()]);
+  const tm = p[pid]?.team_id;
+  if (!tm || !etD) return null;
+  const day = String(etD).slice(0, 10), mine = (g) => g.home_team_id === tm || g.away_team_id === tm;
+  const g = gs.find((x) => mine(x) && etDate(x.game_date) === day) || gs.find((x) => mine(x) && !x.is_final && etDate(x.game_date) >= day);
+  if (!g) return null;
+  const [ln, ctx, pr] = await Promise.all([
+    sb("game_lines", { select: "*", game_id: `eq.${g.id}`, order: "fetched_at.desc" }, { page: 1, all: false }).then((r) => r[0] || null).catch(() => null),
+    sb("game_context", { select: "*", game_id: `eq.${g.id}`, order: "team_id.asc" }).catch(() => []),
+    sb("espn_predictor", { select: "home_win_prob,home_proj_margin,stats,fetched_at", game_id: `eq.${g.id}`, order: "fetched_at.desc" }, { page: 1, all: false }).then((r) => r[0] || null).catch(() => null),
+  ]);
+  const side = (id, home) => ({ id, abbr: t[id]?.abbreviation || id, name: t[id]?.display_name || id, home, ...(tf.teams[id] || {}), ctx: ctx.find((c) => c.team_id === id) || null });
+  const home = side(g.home_team_id, true), away = side(g.away_team_id, false);
+  const own = tm === g.home_team_id ? home : away, opp = own === home ? away : home;
+  return { game_id: g.id, tip: g.game_date, final: g.is_final, home, away, own, opp, league: tf.league, line: ln, espn: pr };
+}
+
 /* router compatible with the old /api paths */
 async function nbaApi(path) {
   const u = new URL(path, "http://local");
@@ -723,4 +760,4 @@ async function notifySet(alertId, active) {
   const a = getAuth();
   await rpc("dash_notify_set", { p_code: a.code, p_alert_id: alertId, p_active: active, p_by: a.name });
 }
-window.NBA = { notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
+window.NBA = { gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };

@@ -852,6 +852,122 @@ function teamTiles(r) {
   return `<div class="tteam">${ks.map((k) => { const o = t[k], sd = o.side === "over" ? "▲" : o.side === "under" ? "▼" : "–";
     return `<details class="ttile ${o.side}"><summary><span class="tr">${ROLE_KA[k]}</span><b>${sd}${o.prob != null ? ` ${pct(o.prob, 0)}` : ""}</b></summary><p>${esc(o.argument || "")}</p></details>`; }).join("")}</div>`;
 }
+/* ---- 🏀 game + opponent summary (Levan 2026-12-23: "nothing about the opponent, what game it will be, how many points
+   each team scores, how they play, how much they allow"). Built by code from stored data only, plain full sentences,
+   each says what it means for this player's next game. Filled after the card opens (window.NBA.gameSummary). ---- */
+const ordKa = (n) => (n === 1 ? "პირველი" : `მე-${n}`);
+const n1 = (v) => (v == null ? "–" : Number(v) % 1 === 0 ? String(Number(v)) : Number(v).toFixed(1));
+const STAT_DAT = { points: "ქულას", rebounds: "მოხსნას", assists: "პასს", blocks: "ბლოკს", fg3m: "სამქულიანს", steals: "ჩაჭრას" };
+const PUSH = (d) => (d > 0 ? "ეს მეტისკენ სწევს" : d < 0 ? "ეს ნაკლებისკენ სწევს" : "ეს თითქმის არაფერს ცვლის");
+function mlProb(a, b) { const da = decOdds(a), db = decOdds(b); if (!da || !db) return null; const pa = 1 / da, pb = 1 / db; return pa / (pa + pb); }
+function gameBoxHtml(s, c) {
+  // s: NBA.gameSummary(), c: { r, stat, outlook, name }
+  if (!s) return "";
+  const r = c.r || {}, pj = r.projection || {}, stat = c.stat, own = s.own, opp = s.opp, lg = s.league || {}, out = [];
+  const name = c.name || "მოთამაშე", nT = lg.n || 30, pros = [], cons = [], tag = (d, txt) => (d > 0 ? pros : d < 0 ? cons : []).push(txt);
+  let kind = [];
+  // scoring helps points/threes/assists; misses (lower scoring) mean a few more rebounds
+  const scoreDir = { points: 1, fg3m: 1, assists: 1, rebounds: -1 }[stat] || 0;
+  const L = s.line;
+  if (L && L.total != null) {
+    const T = +L.total, oi = own.home ? L.home_implied : L.away_implied, pi = own.home ? L.away_implied : L.home_implied, d = lg.total ? T - lg.total : 0;
+    let t = `ბუკმეკერი ამ თამაშში ჯამში ${n1(T)} ქულას ელის: ${own.abbr} დაახლოებით ${n1(+oi)}-ს, ${opp.abbr} კი ${n1(+pi)}-ს.`;
+    if (lg.total) { if (d <= -4) { kind.push("დაბალქულიანი"); tag(-scoreDir, "თამაშის დაბალი მოსალოდნელი ჯამი"); } else if (d >= 4) { kind.push("ბევრქულიანი"); tag(scoreDir, "თამაშის მაღალი მოსალოდნელი ჯამი"); } }
+    if (lg.total) t += d <= -4 ? ` ეს ლიგის საშუალოზე (${n1(lg.total)}) ნაკლებია, ამიტომ ნაკლებქულიან თამაშს ელიან${scoreDir ? ` და ${PUSH(-scoreDir)}` : ""}.`
+      : d >= 4 ? ` ეს ლიგის საშუალოზე (${n1(lg.total)}) მეტია, ამიტომ ბევრქულიან თამაშს ელიან${scoreDir ? ` და ${PUSH(scoreDir)}` : ""}.`
+      : ` ეს ლიგის საშუალოსთან (${n1(lg.total)}) ახლოსაა, ამიტომ ჩვეულებრივ თამაშს ელიან.`;
+    out.push(["💰", "რამდენ ქულას ელის ბუკმეკერი", t]);
+    const hs = L.home_spread != null ? +L.home_spread : null;
+    if (hs != null && !isNaN(hs)) {
+      const fav = hs < 0 ? s.home : hs > 0 ? s.away : null, m = Math.abs(hs), ph = mlProb(L.home_ml, L.away_ml), pf = ph == null || !fav ? null : fav.home ? ph : 1 - ph;
+      let u = fav ? `ფავორიტია ${fav.abbr}, ${n1(m)} ქულით${pf != null ? ` (მოგების შანსი დაახლოებით ${Math.round(pf * 100)}%)` : ""}.` : "ბუკმეკერი გუნდებს თანაბრად აფასებს.";
+      const bm = pj.blowout_minutes;
+      kind.push(m < 6 ? "თანაბარი" : m < 10 ? "ერთი გუნდის მცირე უპირატესობით" : "ერთი გუნდის დიდი უპირატესობით");
+      if (m >= 10) tag(-1, "დიდი სხვაობით მოგების რისკი");
+      u += m < 6 ? " ამიტომ თამაში ბოლომდე თანაბარი უნდა იყოს და ძირითადი მოთამაშეები ჩვეულ წუთებს ითამაშებენ."
+        : m < 10 ? " ამიტომ მცირე შანსია, რომ თამაში ადრე გადაწყდეს და ბოლო წუთებში სათადარიგოები ითამაშონ."
+        : ` ამიტომ დიდი სხვაობით მოგების შანსი მაღალია და ძირითადმა მოთამაშეებმა ბოლო მეოთხედში შეიძლება ნაკლები ითამაშონ${bm ? `. ჩვენმა მოდელმა ამის გამო ${name}-ის წუთები ${n1(Math.abs(bm))}-ით ${bm < 0 ? "შეამცირა" : "გაზარდა"}` : ""}.`;
+      const ex = s.espn?.stats || {}, eA = ex["awayTeam.teamExpectedPts"], eH = ex["awayTeam.oppExpectedPts"];
+      if (eA != null && eH != null) {
+        const eo = own.home ? eH : eA, ep = own.home ? eA : eH, gap = Math.abs(eo - +oi) + Math.abs(ep - +pi);
+        u += ` ESPN-ის მოდელი ${own.abbr}-ს ${n1(Math.round(eo * 10) / 10)} ქულას აძლევს, ${opp.abbr}-ს ${n1(Math.round(ep * 10) / 10)}-ს, ${gap < 4 ? "ანუ ბუკმეკერს თითქმის ეთანხმება" : "ანუ ბუკმეკერისგან განსხვავდება, ამიტომ ეს შედეგი ნაკლებად გარკვეულია"}.`;
+      }
+      out.push(["⚖️", "ვინ არის ფავორიტი", u]);
+    }
+  }
+  if (opp.pts != null) {
+    const dr = opp.opp_rank, strong = dr && dr <= 10, weak = dr && dr > nT - 10;
+    let o = `${opp.abbr} სეზონში საშუალოდ ${n1(opp.pts)} ქულას აგდებს და ${n1(opp.opp)}-ს უშვებს, დაცვით ${nT} გუნდიდან ${ordKa(dr)}${opp.pace_rank ? `, ტემპით ${ordKa(opp.pace_rank)}` : ""}.`;
+    if (opp.opp10 != null && opp.gp > 10) o += ` ბოლო 10 თამაშში ${n1(opp.opp10)}-ს უშვებს${Math.abs(opp.opp10 - opp.opp) >= 3 ? `, ანუ ბოლო დროს ${opp.opp10 > opp.opp ? "უფრო მეტს" : "უფრო ნაკლებს"}` : ""}.`;
+    if (["points", "fg3m", "assists"].includes(stat)) tag(strong ? -1 : weak ? 1 : 0, `${opp.abbr}-ის ${strong ? "ძლიერი" : "სუსტი"} დაცვა`);
+    o += strong ? ` ეს ძლიერი დაცვაა, ამიტომ ${stat === "points" || stat === "fg3m" || stat === "assists" ? "ქულის ჩაგდება გაუჭირდებათ და ეს ნაკლებისკენ სწევს" : "გუნდის ქულებს ამცირებს"}.`
+      : weak ? ` ეს სუსტი დაცვაა, ამიტომ ${stat === "points" || stat === "fg3m" || stat === "assists" ? "ქულის ჩაგდება გაუადვილდებათ და ეს მეტისკენ სწევს" : "გუნდის ქულებს ზრდის"}.` : " ეს საშუალო დაცვაა, ამიტომ მარტო ეს ბევრს არ ცვლის.";
+    if (own.pts != null) o += ` ${own.abbr} თავად საშუალოდ ${n1(own.pts)} ქულას აგდებს${own.pts10 != null && own.gp > 10 ? `, ბოლო 10 თამაშში ${n1(own.pts10)}-ს` : ""}.`;
+    out.push(["🛡", `როგორ თამაშობს ${opp.abbr}`, o]);
+  }
+  const df = pj.defense;
+  if (df && df.allowed != null && STAT_DAT[stat]) {
+    const f = pj.def_factor, d = f == null ? 0 : f < 0.98 ? -1 : f > 1.02 ? 1 : 0, l10 = df.allowed_last10;
+    tag(d, `${df.opp || opp.abbr}-ის დაცვა მის პოზიციაზე`);
+    let x = `${df.opp || opp.abbr} ${name}-ის პოზიციის მოთამაშეებს საშუალოდ ${n1(df.allowed)} ${STAT_DAT[stat]} უშვებს (ლიგაში საშუალოდ ${n1(Math.round(df.league_allowed * 10) / 10)}), ამიტომ ${PUSH(d)}`;
+    if (f != null && d) x += `: მოდელი მოლოდინს ${Math.round(Math.abs(1 - f) * 100)}%-ით ${f < 1 ? "ამცირებს" : "ზრდის"}`;
+    x += ".";
+    if (l10 != null && df.league_allowed && Math.sign(l10 - df.league_allowed) !== Math.sign(df.allowed - df.league_allowed) && Math.abs(l10 - df.league_allowed) > 0.05 * df.league_allowed)
+      x += ` თუმცა ბოლო 10 თამაშში ${n1(l10)}-ს უშვებს, ანუ ${l10 > df.league_allowed ? "ლიგის საშუალოზე მეტს" : "ლიგის საშუალოზე ნაკლებს"}, ამიტომ ეს არგუმენტი სუსტია.`;
+    else if (l10 != null) x += ` ბოლო 10 თამაშში ${n1(l10)}-ს უშვებს.`;
+    out.push(["🎯", `რას უშვებს ${df.opp || opp.abbr} მის პოზიციაზე`, x]);
+  }
+  const pc = pj.pace;
+  if (pc && pc.game != null) {
+    const pf = pj.pace_factor, d = pf == null ? 0 : pf > 1.01 ? 1 : pf < 0.99 ? -1 : 0;
+    tag(d, d > 0 ? "ჩქარი ტემპი" : "ნელი ტემპი");
+    out.push(["⏱", "თამაშის ტემპი", `ამ თამაშში დაახლოებით ${n1(pc.game)} შეტევას ელიან თითო გუნდზე (${own.abbr} ჩვეულებრივ ${n1(pc.own)}, ${opp.abbr} ${n1(pc.opp)}). ${d > 0 ? `შეტევა ჩვეულებრივზე მეტი იქნება, ამიტომ ${name}-ს მეტი შანსი ექნება და ${PUSH(1)}.` : d < 0 ? `შეტევა ჩვეულებრივზე ნაკლები იქნება, ამიტომ ${name}-ს ნაკლები შანსი ექნება და ${PUSH(-1)}.` : "ეს მისი გუნდის ჩვეულებრივ ტემპს ჰგავს, ამიტომ თითქმის არაფერს ცვლის."}`]);
+  }
+  const rest = (sd) => { const c2 = sd.ctx; if (!c2) return null;
+    const bits = [c2.b2b ? `${sd.abbr} ზედიზედ მეორე დღეს თამაშობს` : c2.rest_days != null ? `${sd.abbr}-ს ${c2.rest_days} დღე ჰქონდა დასვენება` : null,
+      !sd.home && c2.road_trip_game >= 2 ? `გასვლაზე ზედიზედ ${ordKa(c2.road_trip_game)} თამაშია` : null,
+      c2.games_last_7_days >= 4 ? `ბოლო 7 დღეში ${c2.games_last_7_days} თამაში აქვს` : null].filter(Boolean);
+    return bits.length ? bits.join(", ") : null; };
+  const ro = rest(own), rp = rest(opp);
+  if (ro || rp) {
+    const tiredO = own.ctx?.b2b || own.ctx?.games_last_7_days >= 4, tiredP = opp.ctx?.b2b || opp.ctx?.games_last_7_days >= 4;
+    tag(tiredO && !tiredP ? -1 : tiredP && !tiredO ? 1 : 0, tiredO ? `${own.abbr}-ის დაღლა` : "მეტოქის დაღლა");
+    out.push(["🔋", "დასვენება", `${[ro, rp].filter(Boolean).join(". ")}. ${tiredO && !tiredP ? `${own.abbr} უფრო დაღლილი იქნება, ამიტომ ${PUSH(-1)}.` : tiredP && !tiredO ? `მეტოქე უფრო დაღლილი იქნება, ამიტომ ${PUSH(1)}.` : tiredO && tiredP ? "ორივე გუნდი დაღლილია, ამიტომ ეს ერთმანეთს აბალანსებს." : "ორივე გუნდი დასვენებულია, ამიტომ ეს არაფერს ცვლის."}`]);
+  }
+  const two = (v) => (v == null ? "–" : String(Math.round(v * 100) / 100));
+  const list = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " და " + a[a.length - 1]);
+  let concl = kind.length ? `მოკლედ, ${list(kind)} თამაში იქნება.` : "";
+  if (pros.length) concl += ` მეტისკენ სწევს ${list(pros)}.`;
+  if (cons.length) concl += ` ${pros.length ? "ნაკლებისკენ კი" : "ნაკლებისკენ სწევს"} ${list(cons)}.`;
+  if (pj.expected != null && pj.expected_neutral != null && ["over", "under"].includes(c.outlook)) {
+    const dd = pj.expected - pj.expected_neutral, good = c.outlook === "over" ? dd > 0 : dd < 0, tiny = Math.abs(dd) < 0.03 * Math.max(1, pj.expected_neutral);
+    concl += ` ჩვენი მოდელი მეტოქის და ტემპის გათვალისწინებით ${name}-ის მოლოდინს ${two(pj.expected_neutral)}-დან ${two(pj.expected)}-მდე ცვლის, ამიტომ თამაშის პირობები ${tiny ? "არჩეულ ფსონზე თითქმის არ მოქმედებს" : good ? "არჩეულ ფსონს ეხმარება" : "არჩეულ ფსონს ოდნავ ხელს უშლის"}.`;
+  }
+  concl = concl.trim();
+  if (!out.length && !concl) return "";
+  return `<div class="gbox"><div class="fbh">🏀 თამაში და მეტოქე <small class="muted">${esc(s.home.abbr)} – ${esc(s.away.abbr)}${s.tip ? ` · ${esc(geTip(s.tip))}` : ""}</small></div>
+    ${concl ? `<p class="gconcl"><b>⇒</b> ${esc(concl)}</p>` : ""}
+    <div class="why3">${out.map(([i, k, v]) => `<div class="wrow"><span class="wi">${i}</span><div><small>${esc(k)}</small>${esc(v)}</div></div>`).join("")}</div></div>`;
+}
+/* 🔢 the chances on one card, explained (Levan saw 60% on the card and other numbers elsewhere, 2026-12-23) */
+function chancesBox(r, outlook) {
+  const pj = r?.projection, ln = pj?.line, b = r?.bet || {}, side = ["over", "under"].includes(outlook) ? outlook : null;
+  if (!side || r.prob == null) return "";
+  const code = ln ? (side === "over" ? ln.p_over : ln.p_under) : null, book = ln?.book_over != null ? (side === "over" ? ln.book_over : 1 - ln.book_over) : null;
+  const sk = SIDE_KA[side], bits = [`ტვინის შანსი ${pct(r.prob, 0)} Claude-ის საბოლოო აზრია, რომ ${sk} იქნება.`];
+  if (code != null) bits.push(`კოდის მოდელი, რომელიც მხოლოდ რიცხვებს ითვლის (წუთები, სროლები, მეტოქე, ტემპი), ${pct(code, 0)}-ს აძლევს${pj.expected != null ? `, მოლოდინი ${n1(pj.expected)}` : ""}.`);
+  if (book != null) bits.push(`ბუკმეკერის კოეფიციენტიდან, მარჟის გარეშე, ${pct(book, 0)} გამოდის.`);
+  if (code != null && Math.abs(r.prob - code) >= 0.08) bits.push(`ტვინი კოდზე ${Math.round(Math.abs(r.prob - code) * 100)}%-ით ${r.prob > code ? "მეტს" : "ნაკლებს"} ფიქრობს, რადგან შემადგენლობას, ახალ ამბებს და ბოლო ფორმას უფრო მეტ წონას აძლევს. ასეთი დიდი სხვაობისას ტვინის არგუმენტები ზემოთ გადაამოწმე.`);
+  if (b.model_prob != null && Math.abs(b.model_prob - r.prob) >= 0.05) bits.push(`სატესტო ფსონის ჩანაწერში ${pct(b.model_prob, 0)} წერია: ეს ტვინის მოლოდინია, რომელიც ძლიერად არის მიახლოებული ბუკმეკერის შანსთან, რადგან ტვინის სიზუსტე ჯერ საკმარის თამაშზე არ შემოწმებულა. ფსონის გადაწყვეტილებას ეს არ ცვლის.`);
+  return `<div class="gbox chances"><div class="fbh">🔢 რას ნიშნავს შანსები</div><p>${bits.map(esc).join(" ")}</p></div>`;
+}
+function fillGameBox(root, c) {
+  const el = root.querySelector(".gamebox");
+  if (!el || !c.player || !c.date) { if (el) el.remove(); return; }
+  window.NBA.gameSummary(c.player, c.date).then((s) => { el.innerHTML = gameBoxHtml(s, c) || ""; })
+    .catch((e) => { el.innerHTML = `<p class="muted">თამაშის მონაცემი ვერ ჩაიტვირთა: ${esc(e.message)}</p>`; });
+}
+const GAMEBOX_SLOT = `<div class="gamebox"><p class="muted">🏀 თამაში და მეტოქე იტვირთება…</p></div>`;
 /* ---- compact watch page (Levan 2026-12-16: page was too cluttered) ----
    key info first (player, stat, brain pick: side + line + decimal odds, result), everything else in folded sections */
 const wOpen = new Set();   // folded sections the user opened, kept across re-renders
@@ -893,6 +1009,7 @@ function watchFull(t) {
     ${!an ? `<p class="muted">${t.auto_status === "finished" ? "დაკვირვება დასრულდა, ტვინი აღარ აანალიზებს" : "ტვინის ანალიზი ჯერ არ არის"}</p>` : ""}
     ${stageBox(r)}${tgLog(t)}
     ${whyBox(r)}
+    ${an ? GAMEBOX_SLOT + chancesBox(r, an.outlook) : ""}
     ${whyChain(r)}${lineBox(r, t.stat)}
     ${teamTiles(r)}
     ${lessonLine(r)}
@@ -937,6 +1054,7 @@ function proposalFull(x) {
       expected: x.expected, confidence: x.confidence, date: x.next_game_date || x.proposal_date, player: x.player_id, stat: x.stat, r })}
     ${stageBox(r)}${tgLog(x)}
     ${whyBox(r)}
+    ${GAMEBOX_SLOT + chancesBox(r, x.outlook)}
     ${whyChain(r)}${lineBox(r, x.stat)}
     ${teamTiles(r)}
     ${lessonLine(r)}
@@ -1203,6 +1321,9 @@ function openWatch(key, full) {
   if (!full[key]) return;
   modal(full[key]());
   if (full[key].t) fillAvgChart($("#modal-body"), full[key].t);
+  { const t = full[key].t, x = full[key].px, an = t?.analysis;
+    fillGameBox($("#modal-body"), t ? { player: t.player_id, date: an?.next_game_date, r: an?.result || {}, stat: t.stat, outlook: an?.outlook, name: t.alert?.name }
+      : { player: x.player_id, date: x.next_game_date || x.proposal_date, r: x.result || {}, stat: x.stat, outlook: x.outlook, name: x.name }); }
   if (full[key].px) { const x = full[key].px, root = $("#modal-body");
     api(`/api/player/${x.player_id}`).then((d) => fillPlayerTop(root, d, x.stat, { stat: x.stat, win: 3, sigDay: null, line: x.line })).catch((e) => { const pt = root.querySelector(".ptop"); if (pt) pt.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }); }
   const mb = $("#modal-body"), again = () => { wReopen = key; $("#modal").hidden = true; watchView(); };
