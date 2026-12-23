@@ -955,7 +955,7 @@ function chancesBox(r, outlook) {
   if (!side || r.prob == null) return "";
   const code = ln ? (side === "over" ? ln.p_over : ln.p_under) : null, book = ln?.book_over != null ? (side === "over" ? ln.book_over : 1 - ln.book_over) : null;
   const sk = SIDE_KA[side], bits = [`ტვინის შანსი ${pct(r.prob, 0)} Claude-ის საბოლოო აზრია, რომ ${sk} იქნება.`];
-  if (code != null) bits.push(`კოდის მოდელი, რომელიც მხოლოდ რიცხვებს ითვლის (წუთები, სროლები, მეტოქე, ტემპი), ${pct(code, 0)}-ს აძლევს${pj.expected != null ? `, მოლოდინი ${n1(pj.expected)}` : ""}.`);
+  if (code != null) bits.push(`კოდის მოდელი, რომელიც მხოლოდ რიცხვებს ითვლის (წუთები, სროლები, მეტოქე, ტემპი), ${pct(code, 0)}-ს აძლევს${pj.expected != null ? `, მოლოდინი ${String(Math.round(pj.expected * 100) / 100)}` : ""}.`);
   if (book != null) bits.push(`ბუკმეკერის კოეფიციენტიდან, მარჟის გარეშე, ${pct(book, 0)} გამოდის.`);
   if (code != null && Math.abs(r.prob - code) >= 0.08) bits.push(`ტვინი კოდზე ${Math.round(Math.abs(r.prob - code) * 100)}%-ით ${r.prob > code ? "მეტს" : "ნაკლებს"} ფიქრობს, რადგან შემადგენლობას, ახალ ამბებს და ბოლო ფორმას უფრო მეტ წონას აძლევს. ასეთი დიდი სხვაობისას ტვინის არგუმენტები ზემოთ გადაამოწმე.`);
   if (b.model_prob != null && Math.abs(b.model_prob - r.prob) >= 0.05) bits.push(`სატესტო ფსონის ჩანაწერში ${pct(b.model_prob, 0)} წერია: ეს ტვინის მოლოდინია, რომელიც ძლიერად არის მიახლოებული ბუკმეკერის შანსთან, რადგან ტვინის სიზუსტე ჯერ საკმარის თამაშზე არ შემოწმებულა. ფსონის გადაწყვეტილებას ეს არ ცვლის.`);
