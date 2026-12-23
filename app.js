@@ -783,7 +783,7 @@ function brainBox(t, dedupe = false) {
     : an?.outlook === "under" ? pill(`▼ ნაკლები${an.line != null ? " " + num(an.line) : ""}${aot}`, "bad") : an ? pill("არ ღირს", "mute") : "";
   const stale = an && det && det.analysis_date > an.analysis_date && det.status !== "skipped";
   const u = an?.usage;
-  return `<div class="brain"><h3>🧠 ანალიზი${an ? ` <small class="muted">${esc(geTip(an.updated_at) || shortDay(an.analysis_date))}${an.mode === "deep" ? " · 🔬 ღრმა" : ""}</small>` : ""}
+  return `<div class="brain"><h3>🧠 ანალიზი${an ? ` <small class="muted">${esc(geTip(an.updated_at) || shortDay(an.analysis_date))}${an.mode === "deep" ? " · 🔬 ღრმა" : ""}</small>${r.light && !r.team ? ` <small class="muted" title="ამ სიგნალზე მხოლოდ სწრაფი შემოწმება გაკეთდა, სრული გუნდი და Opus საუკეთესო 4 სიგნალს უყურებს">· ⚡ მსუბუქი შემოწმება</small>` : ""}` : ""}
 </h3>
     ${ch.length ? `<div class="chgs">${ch.map((c) => `<span class="chg">${esc(c.text_ka)}</span>`).join("")}</div>` : ""}
     ${an && r.triggers?.length ? `<p>🔄 <span class="muted">თავიდან გააანალიზა, რადგან:</span> ${esc(r.triggers.join("; "))}</p>` : ""}
