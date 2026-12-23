@@ -705,12 +705,14 @@ async function gameSummary(pid, etD) {
   const day = String(etD).slice(0, 10), mine = (g) => g.home_team_id === tm || g.away_team_id === tm;
   const g = gs.find((x) => mine(x) && etDate(x.game_date) === day) || gs.find((x) => mine(x) && !x.is_final && etDate(x.game_date) >= day);
   if (!g) return null;
-  const [ln, ctx, pr] = await Promise.all([
+  const [ln, ctx, pr, av] = await Promise.all([
     sb("game_lines", { select: "*", game_id: `eq.${g.id}`, order: "fetched_at.desc" }, { page: 1, all: false }).then((r) => r[0] || null).catch(() => null),
     sb("game_context", { select: "*", game_id: `eq.${g.id}`, order: "team_id.asc" }).catch(() => []),
     sb("espn_predictor", { select: "home_win_prob,home_proj_margin,stats,fetched_at", game_id: `eq.${g.id}`, order: "fetched_at.desc" }, { page: 1, all: false }).then((r) => r[0] || null).catch(() => null),
+    sb("player_availability", { select: "player_id,team_id,miss_prob,usual_minutes,status,category,sample_n,return_date,reported_at,updated_at", game_id: `eq.${g.id}` }).catch(() => []),
   ]);
-  const side = (id, home) => ({ id, abbr: t[id]?.abbreviation || id, name: t[id]?.display_name || id, home, ...(tf.teams[id] || {}), ctx: ctx.find((c) => c.team_id === id) || null });
+  const side = (id, home) => ({ id, abbr: t[id]?.abbreviation || id, name: t[id]?.display_name || id, home, ...(tf.teams[id] || {}), ctx: ctx.find((c) => c.team_id === id) || null,
+    avail: av.filter((x) => x.team_id === id).map((x) => ({ ...x, name: p[x.player_id]?.full_name || x.player_id, miss_prob: +x.miss_prob, usual_minutes: x.usual_minutes == null ? null : +x.usual_minutes })) });
   const home = side(g.home_team_id, true), away = side(g.away_team_id, false);
   const own = tm === g.home_team_id ? home : away, opp = own === home ? away : home;
   return { game_id: g.id, tip: g.game_date, final: g.is_final, home, away, own, opp, league: tf.league, line: ln, espn: pr };

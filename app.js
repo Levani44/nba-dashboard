@@ -905,6 +905,21 @@ function gameBoxHtml(s, c) {
     if (own.pts != null) o += ` ${own.abbr} თავად საშუალოდ ${n1(own.pts)} ქულას აგდებს${own.pts10 != null && own.gp > 10 ? `, ბოლო 10 თამაშში ${n1(own.pts10)}-ს` : ""}.`;
     out.push(["🛡", `როგორ თამაშობს ${opp.abbr}`, o]);
   }
+  // 🚑 who is missing (player_availability: official NBA report + this season's history of such statuses)
+  const absent = (sd) => (sd.avail || []).filter((x) => x.miss_prob >= 0.6 && (x.usual_minutes || 0) >= 10).sort((a, b) => b.usual_minutes - a.usual_minutes);
+  const doubt = (sd) => (sd.avail || []).filter((x) => x.miss_prob >= 0.15 && x.miss_prob < 0.6 && (x.usual_minutes || 0) >= 10).sort((a, b) => b.usual_minutes - a.usual_minutes);
+  if ((own.avail || []).length || (opp.avail || []).length) {
+    const lst = (a) => a.map((x) => `${x.name} (ჩვეულებრივ ${n1(Math.round(x.usual_minutes))} წუთი)`).join(", ");
+    const lost = (sd) => absent(sd).reduce((s2, x) => s2 + x.usual_minutes, 0);
+    const parts = [own, opp].map((sd) => { const ab = absent(sd), db2 = doubt(sd);
+      return [ab.length ? `${sd.abbr}-ს არ ჰყავს ${lst(ab)}.` : `${sd.abbr}-ს ძირითადი მოთამაშეები ყველა ჰყავს.`,
+        db2.length ? `საეჭვოა ${db2.map((x) => `${x.name} (ითამაშებს დაახლოებით ${Math.round((1 - x.miss_prob) * 100)}% შანსით)`).join(", ")}.` : ""].filter(Boolean).join(" "); });
+    const lo = lost(opp), lw = lost(own);
+    let so = "";
+    if (lo >= 40 && ["points", "fg3m", "assists", "rebounds"].includes(stat)) { so = ` მეტოქეს ${Math.round(lo)} წუთის მოთამაშეები აკლია, ამიტომ ის დასუსტებულია და ${PUSH(1)}.`; tag(1, `${opp.abbr}-ის დაკლებული შემადგენლობა`); }
+    if (lw >= 25) so += ` ${own.abbr}-ს ${Math.round(lw)} წუთის მოთამაშეები აკლია, ამიტომ ${name}-ს მეტი დრო და სროლა შეიძლება ხვდეს და ${PUSH(1)}.`; tag(1, `${own.abbr}-ის დაკლებული შემადგენლობა (მეტი დრო მისთვის)`);
+    out.push(["🚑", "ვინ არ თამაშობს", parts.join(" ") + so]);
+  }
   const df = pj.defense;
   if (df && df.allowed != null && STAT_DAT[stat]) {
     const f = pj.def_factor, d = f == null ? 0 : f < 0.98 ? -1 : f > 1.02 ? 1 : 0, l10 = df.allowed_last10;
