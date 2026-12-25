@@ -379,7 +379,7 @@ async function predictionsView(params) {
         <span>${final ? pill(`${g.away_score}–${g.home_score} დასრულდა`, "mute") : pill(geHM(g.game_date), "info")}</span></summary>
       ${tbl(G.away, team(g.away_team_id))}${tbl(G.home, team(g.home_team_id))}</details>`; };
   view.innerHTML = `
-    <div class="head"><div><h1>პროგნოზები</h1><p class="sub">მოდელი baseline_v1 · ${d.date ? fmtDay(d.date) : ""} · ${d.games.length} მატჩი</p></div>
+    <div class="head"><div><h1>პროგნოზები</h1><p class="sub" title="მოსალოდნელი წუთები × წუთში შედეგი × მეტოქის დაცვა × თამაშის ტემპი. წუთებს მოდელი სეზონის თამაშებიდან სწავლობს და ითვალისწინებს, ვინ აკლია ან ბრუნდება. ქულებს 2-ქულიანი, 3-ქულიანი და საჯარიმო სროლებიდან ითვლის. ეს წესი 2026 წლის 25 დეკემბრიდან მოქმედებს.">მოდელი: წუთები, სროლები, მეტოქე და ვინ აკლია · ${d.date ? fmtDay(d.date) : ""} · ${d.games.length} მატჩი</p></div>
       <div class="datebar"><button class="btn icon" ${prev ? `data-go="${prev}"` : "disabled"}>←</button>
         <select id="pdate">${d.dates.map((x) => `<option ${x === d.date ? "selected" : ""}>${x}</option>`).join("")}</select>
         <button class="btn icon" ${next ? `data-go="${next}"` : "disabled"}>→</button></div></div>
@@ -515,7 +515,7 @@ function modelBlock(a) {
     const diff = line != null ? Number(pr.predicted) - line : null;
     const verdict = diff == null ? "" : Math.abs(diff) < 0.5 ? pill("≈ ხაზთან ახლოს", "mute")
       : diff > 0 ? pill(`▲ ხაზზე მაღლა +${num(diff, 1)}`, "good") : pill(`▼ ხაზზე დაბლა ${num(diff, 1)}`, "bad");
-    html += `<div class="mline model" title="baseline_v1: წუთები (ბოლო 5 ×0.6 + სეზონი ×0.4) × წუთში შედეგი × მეტოქე/შინ. სიზუსტით ჯერ სეზონის საშუალოს ტოლია.">🤖 მოდელი (შემდეგი თამაში): <b>${num(pr.predicted)}</b>
+    html += `<div class="mline model" title="მოსალოდნელი წუთები × წუთში შედეგი × მეტოქის დაცვა × თამაშის ტემპი. წუთებს მოდელი სეზონის თამაშებიდან სწავლობს და ითვალისწინებს, ვინ აკლია ან ბრუნდება. ქულებს 2-ქულიანი, 3-ქულიანი და საჯარიმო სროლებიდან ითვლის. ეს წესი 2026 წლის 25 დეკემბრიდან მოქმედებს.">🤖 მოდელი (შემდეგი თამაში): <b>${num(pr.predicted)}</b>
       <span class="muted">დიაპაზონი ${num(pr.low, 0)}–${num(pr.high, 0)} · სეზონის საშუალო ${num(pr.naive)}</span> ${verdict}</div>`;
   }
   for (const b of m.bets || []) {
