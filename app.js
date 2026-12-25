@@ -992,13 +992,15 @@ function risksHtml(s, c) {
   const all = [...(s.own.avail || []).map((x) => ({ ...x, mine: true })), ...(s.opp.avail || []).map((x) => ({ ...x, mine: false }))];
   const ci = String(r.cancel_if || ""), named = (x) => x.name && ci.includes(x.name.split(" ").slice(-1)[0]);
   const risks = [], settled = [];
-  for (const rk of Array.isArray(r.risks) ? r.risks : []) if (rk && rk.what) risks.push(`${rk.what}${rk.chance_pct != null ? `: შანსი დაახლოებით ${Math.round(rk.chance_pct)}%` : ""}${rk.basis ? ` (${rk.basis})` : ""}.${rk.effect ? ` ${rk.effect}` : ""}${rk.check ? ` ${rk.check}` : ""}`);
+  const noDot = (x) => String(x || "").trim().replace(/[.。]+$/, "");
+  const brainR = (Array.isArray(r.risks) ? r.risks : []).filter((rk) => rk && rk.what), brainTxt = brainR.map((rk) => rk.what).join(" ");
+  for (const rk of brainR) risks.push(`${noDot(rk.what)}${rk.chance_pct != null ? `, შანსი დაახლოებით ${Math.round(rk.chance_pct)}%` : ""}.${rk.basis ? ` ${noDot(rk.basis)}.` : ""}${rk.effect ? ` ${rk.effect}` : ""}${rk.check ? ` ${rk.check}` : ""}`);
   const self = all.find((x) => x.player_id === c.player);
   if (self && self.miss_prob >= 0.05 && self.miss_prob < 0.9) risks.push(`${name} თვითონ შეიძლება არ ითამაშოს: შანსი დაახლოებით ${Math.round(self.miss_prob * 100)}% (${basis(self)}). თუ არ ითამაშებს, ფსონი უქმდება და თანხა ბრუნდება.`);
   for (const x of all.filter((y) => y.player_id !== c.player && (y.usual_minutes || 0) >= 15).sort((a, b) => b.usual_minutes - a.usual_minutes)) {
     const team = x.mine ? s.own.abbr : s.opp.abbr, mins = `ჩვეულებრივ ${Math.round(x.usual_minutes)} წუთი`;
     const onRep = x.status && x.status !== "Not on the report";
-    if ((onRep ? x.miss_prob >= 0.1 : x.miss_prob >= 0.25) && x.miss_prob < 0.9) {
+    if ((onRep ? x.miss_prob >= 0.1 : x.miss_prob >= 0.25) && x.miss_prob < 0.9 && !brainTxt.includes(x.name.split(" ").slice(-1)[0])) {
       const play = Math.round((1 - x.miss_prob) * 100);
       const fx = x.mine ? `თუ ითამაშებს, ${name}-ს ${sameTeamFx(stat)}, ამიტომ ეს ნაკლებისკენ სწევს.` : scoring ? `თუ ითამაშებს, ${team} უფრო ძლიერი იქნება, ამიტომ ეს ოდნავ ნაკლებისკენ სწევს.` : `თუ ითამაშებს, ${team} უფრო ძლიერი იქნება.`;
       risks.push(`${x.name} (${team}, ${mins}) საეჭვოა: ითამაშებს დაახლოებით ${play}% შანსით (${basis(x)}). ${fx}`);
