@@ -1364,7 +1364,7 @@ function betLog(bets, src) {
     ${list.map((b) => { const r = RES_KA[b.result], p = b.details?.brain_prob ?? b.model_prob;
       return `<tr><td>${esc(gameWhen(b.game_date, { player: b.player_id }))}</td><td>${src === "all" ? (b.source === "signal" ? "👁 " : "💡 ") : ""}${kind(b)} <b>${esc(b.name)}</b>${b.strategy === "brain_lean" ? " 🧪" : b.strategy === "brain_doubt" ? ' <small class="muted">(საეჭვო)</small>' : b.details?.tier === "low" ? ' <small class="muted">(დაბალი)</small>' : ""}</td><td>${esc(STAT_KA[b.stat] || b.stat)}</td>
         <td>${pill(`${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)}`, b.side === "over" ? "good" : "bad")}</td><td class="num">${esc(decOdds(b.odds))}</td><td class="num">${p != null ? pct(p, 0) : "–"}</td>
-        <td class="num">${b.actual != null ? num(b.actual, 0) : "–"}</td><td>${r ? pill(r[0], r[1]) : '<span class="muted">⏳ ელოდება</span>'}</td><td class="num ${+b.profit > 0 ? "up" : +b.profit < 0 ? "down" : ""}">${b.profit != null ? (+b.profit > 0 ? "+" : "") + (+b.profit).toFixed(2) : ""}</td></tr>`; }).join("")}
+        <td class="num">${b.actual != null ? `<b>${num(b.actual, 0)}</b>${b.actual_minutes != null ? ` <small class="minl">${num(b.actual_minutes, 0)}min</small>` : ""}` : "–"}</td><td>${r ? pill(r[0], r[1]) : '<span class="muted">⏳ ელოდება</span>'}</td><td class="num ${+b.profit > 0 ? "up" : +b.profit < 0 ? "down" : ""}">${b.profit != null ? (+b.profit > 0 ? "+" : "") + (+b.profit).toFixed(2) : ""}</td></tr>`; }).join("")}
     </tbody></table></div></div>`;
 }
 /* full card in the modal; after an action the page reloads and the same card opens again */
