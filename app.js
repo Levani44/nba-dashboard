@@ -1362,7 +1362,7 @@ function betLog(bets, src) {
   return `<div class="card mt"><h2>${title} <small class="muted" style="font-weight:400">ფულის გარეშე, 1 ერთეული თითოზე · ✓ ${w} / ✗ ${done.length - w}${done.length ? ` (${Math.round(100 * w / done.length)}%)` : ""} · <span class="${units >= 0 ? "up" : "down"}">${units >= 0 ? "+" : ""}${units.toFixed(2)} ერთ.</span>${open ? ` · ${open} ელოდება შედეგს` : ""}</small></h2>${kinds}
     <div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>სტატისტიკა</th><th>ფსონი</th><th class="num">კოეფ.</th><th class="num">ტვინის შანსი</th><th class="num">ფაქტი</th><th>შედეგი</th><th class="num">ერთ.</th></tr></thead><tbody>
     ${list.map((b) => { const r = RES_KA[b.result], p = b.details?.brain_prob ?? b.model_prob;
-      return `<tr><td>${esc(gameWhen(b.game_date, { player: b.player_id }))}</td><td>${src === "all" ? (b.source === "signal" ? "👁 " : "💡 ") : ""}${kind(b)} <b>${esc(b.name)}</b>${b.strategy === "brain_lean" ? " 🧪" : b.details?.tier === "low" ? ' <small class="muted">(დაბალი)</small>' : ""}</td><td>${esc(STAT_KA[b.stat] || b.stat)}</td>
+      return `<tr><td>${esc(gameWhen(b.game_date, { player: b.player_id }))}</td><td>${src === "all" ? (b.source === "signal" ? "👁 " : "💡 ") : ""}${kind(b)} <b>${esc(b.name)}</b>${b.strategy === "brain_lean" ? " 🧪" : b.strategy === "brain_doubt" ? ' <small class="muted">(საეჭვო)</small>' : b.details?.tier === "low" ? ' <small class="muted">(დაბალი)</small>' : ""}</td><td>${esc(STAT_KA[b.stat] || b.stat)}</td>
         <td>${pill(`${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)}`, b.side === "over" ? "good" : "bad")}</td><td class="num">${esc(decOdds(b.odds))}</td><td class="num">${p != null ? pct(p, 0) : "–"}</td>
         <td class="num">${b.actual != null ? num(b.actual, 0) : "–"}</td><td>${r ? pill(r[0], r[1]) : '<span class="muted">⏳ ელოდება</span>'}</td><td class="num ${+b.profit > 0 ? "up" : +b.profit < 0 ? "down" : ""}">${b.profit != null ? (+b.profit > 0 ? "+" : "") + (+b.profit).toFixed(2) : ""}</td></tr>`; }).join("")}
     </tbody></table></div></div>`;
@@ -1406,6 +1406,7 @@ const STRAT = {
   compensation_inj: ["კომპენსაცია + თანაგუნდელი", "იგივე სერია, მაგრამ ფსონი მხოლოდ მაშინ, როცა სერია მთავარი თანაგუნდელის (25+ წუთი) არყოფნისას იყო და ის შემდეგ თამაშში ბრუნდება. მხოლოდ ქულები. ბექტესტი: ცხელი → ნაკლები 24–13 (65%)."],
   brain: ["ტვინი", "ტვინის საკუთარი ფსონი (სატესტო, ფულის გარეშე) მონიშნულ და თვითონ არჩეულ სიგნალებზე. 19.12-დან ეს საბოლოო ფსონია: იდება მატჩამდე 15-30 წუთით ადრე, როცა ტრავმები და ხუთეული ცნობილია."],
   brain_early: ["ტვინი: 🖐 ხელით დასადები", "იგივე სიგნალები, ოღონდ გადაწყვეტილება 23:00-00:30-ზე, სანამ დაიძინებ. მერე აღარ იცვლება. ცალკე ითვლება, რომ ვნახოთ, რამდენს გვაკლებს ადრე დადება."],
+  brain_doubt: ["ტვინი: საეჭვო", "როცა ტვინის არგუმენტები ერთმანეთს აბალანსებს ან ეწინააღმდეგება, სატესტო ფსონი მაინც იდება, ოღონდ ცალკე ჯგუფში (25.12-დან). ცალკე ითვლება, რომ ვნახოთ, საეჭვო გამოძახებები იგებს თუ არა."],
   brain_lean: ["ტვინი: საცდელი", "როცა ტვინი ამბობს „არ ღირს“, მაინც იდება ფსონი იმ მხარეს, საითაც მისი მოლოდინი ხაზს სცდება (17.12-დან). ცალკე ითვლება, რომ ვნახოთ, „არ ღირს“ მართლა არ ღირს თუ არა."],
   control: ["საკონტროლო", "ყველა ქულის „ნაკლები“, მოდელის გარეშე. აჩვენებს, რამდენს აგებს ბრმა ფსონი (ბაზრის საკომისიო)."],
 };
@@ -1430,7 +1431,7 @@ function stratStats(rows) {
 function plChart(by, names) {
   const days = [...new Set(Object.values(by).flat().filter((r) => r.placed && r.result && r.result !== "void").map((r) => r.game_date))].sort();
   if (days.length < 2) return "";
-  const colors = { reversion: "var(--accent)", momentum: "#f59e0b", value: "#8b5cf6", fibonacci: "#14b8a6", compensation: "#ef4444", compensation_inj: "#22c55e", brain: "#ec4899", brain_early: "#0ea5e9", brain_lean: "#f472b6", control: "var(--muted)" };
+  const colors = { reversion: "var(--accent)", momentum: "#f59e0b", value: "#8b5cf6", fibonacci: "#14b8a6", compensation: "#ef4444", compensation_inj: "#22c55e", brain: "#ec4899", brain_early: "#0ea5e9", brain_lean: "#f472b6", brain_doubt: "#a855f7", control: "var(--muted)" };
   const series = names.map((k) => { let c = 0; return [k, days.map((d) => (c += (by[k] || []).filter((r) => r.placed && r.game_date === d).reduce((a, r) => a + Number(r.profit || 0), 0)))]; });
   const all = series.flatMap(([, v]) => v).concat([0]), lo = Math.min(...all), hi = Math.max(...all), W = 640, H = 180, P = 28;
   const x = (i) => P + (i * (W - 2 * P)) / (days.length - 1), y = (v) => H - P - ((v - lo) / (hi - lo || 1)) * (H - 2 * P);

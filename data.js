@@ -409,12 +409,12 @@ async function apiAlerts(q) {
 }
 
 /* marked signals + what happened in the games after the signal (computed daily by agents/tracker.py) */
-/* every bet the brain placed (paper_bets brain / brain_lean): a permanent archive, Levan 2026-12-18.
+/* every bet the brain placed (paper_bets brain / brain_lean / brain_early / brain_doubt): a permanent archive, Levan 2026-12-18.
    source = details.source; older rows: 👁 if the player+stat is (or was) one of his marked signals, else 💡 */
 async function brainBetLog() {
   const [bets, tr, p] = await Promise.all([
     sb("paper_bets", { select: "id,strategy,game_id,game_date,player_id,player_name,stat,side,line,odds,implied_prob,model_prob,placed,result,actual,actual_minutes,profit,details,created_at",
-      mode: "eq.live", strategy: "in.(brain,brain_lean,brain_early)", order: "game_date.desc,id.desc" }),
+      mode: "eq.live", strategy: "in.(brain,brain_lean,brain_early,brain_doubt)", order: "game_date.desc,id.desc" }),
     sb("tracked_signals", { select: "player_id,stat" }).catch(() => []), players()]);
   const mine = new Set(tr.map((t) => t.player_id + "|" + t.stat));
   return bets.map((b) => ({ ...b, name: p[b.player_id]?.full_name || b.player_name || b.player_id,
