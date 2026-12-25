@@ -709,7 +709,7 @@ async function gameSummary(pid, etD) {
     sb("game_lines", { select: "*", game_id: `eq.${g.id}`, order: "fetched_at.desc" }, { page: 1, all: false }).then((r) => r[0] || null).catch(() => null),
     sb("game_context", { select: "*", game_id: `eq.${g.id}`, order: "team_id.asc" }).catch(() => []),
     sb("espn_predictor", { select: "home_win_prob,home_proj_margin,stats,fetched_at", game_id: `eq.${g.id}`, order: "fetched_at.desc" }, { page: 1, all: false }).then((r) => r[0] || null).catch(() => null),
-    sb("player_availability", { select: "player_id,team_id,miss_prob,usual_minutes,status,category,sample_n,return_date,reported_at,updated_at", game_id: `eq.${g.id}` }).catch(() => []),
+    sb("player_availability", { select: "player_id,team_id,miss_prob,usual_minutes,status,category,sample_n,sample_missed,reason,return_date,reported_at,updated_at", game_id: `eq.${g.id}` }).catch(() => []),
   ]);
   const side = (id, home) => ({ id, abbr: t[id]?.abbreviation || id, name: t[id]?.display_name || id, home, ...(tf.teams[id] || {}), ctx: ctx.find((c) => c.team_id === id) || null,
     avail: av.filter((x) => x.team_id === id).map((x) => ({ ...x, name: p[x.player_id]?.full_name || x.player_id, miss_prob: +x.miss_prob, usual_minutes: x.usual_minutes == null ? null : +x.usual_minutes })) });

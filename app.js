@@ -976,10 +976,45 @@ function chancesBox(r, outlook) {
   if (b.model_prob != null && Math.abs(b.model_prob - r.prob) >= 0.05) bits.push(`სატესტო ფსონის ჩანაწერში ${pct(b.model_prob, 0)} წერია: ეს ტვინის მოლოდინია, რომელიც ძლიერად არის მიახლოებული ბუკმეკერის შანსთან, რადგან ტვინის სიზუსტე ჯერ საკმარის თამაშზე არ შემოწმებულა. ფსონის გადაწყვეტილებას ეს არ ცვლის.`);
   return `<div class="gbox chances"><div class="fbh">🔢 რას ნიშნავს შანსები</div><p>${bits.map(esc).join(" ")}</p></div>`;
 }
+/* ---- ⚠️ what could still change before this game, with real chances (Levan 2026-12-23/25: "if Cade returns" is not
+   enough, how likely is it, what does it change, when do we know). Code part from player_availability (official NBA
+   report + this season's history of the same status); the brain's own r.risks (if any) come first. Settled things are
+   not risks: they are listed apart, with the return date when it matters for later games. ---- */
+const sameTeamFx = (stat) => (stat === "minutes" ? "წუთები შეიძლება შეუმცირდეს" : "წუთები და სროლები შეიძლება შეუმცირდეს");
+function risksHtml(s, c) {
+  const r = c.r || {}, name = c.name || "მოთამაშე", stat = c.stat, scoring = ["points", "fg3m", "assists", "rebounds"].includes(stat);
+  if (!s) return "";
+  const tipMs = s.tip ? new Date(s.tip).getTime() : null, played = tipMs && Date.now() > tipMs;
+  if (played || s.final) return "";
+  const lock = tipMs ? geTip(new Date(tipMs - 30 * 60000).toISOString()) : null;
+  const when = `ოფიციალურ სიას ღამის 02:00-დან ყოველ 15 წუთში ვამოწმებთ, საბოლოოდ კი მატჩამდე 30 წუთით ადრე${lock ? ` (${lock})` : ""}`;
+  const basis = (x) => `NBA-ის სიაში ${x.status && x.status !== "Not on the report" ? `წერია „${x.status}“` : "არ არის"}${x.sample_n ? `, ამ სეზონში ასეთ შემთხვევაში ${x.sample_n}-დან ${x.sample_missed ?? "?"}-მა გამოტოვა` : ""}`;
+  const all = [...(s.own.avail || []).map((x) => ({ ...x, mine: true })), ...(s.opp.avail || []).map((x) => ({ ...x, mine: false }))];
+  const ci = String(r.cancel_if || ""), named = (x) => x.name && ci.includes(x.name.split(" ").slice(-1)[0]);
+  const risks = [], settled = [];
+  for (const rk of Array.isArray(r.risks) ? r.risks : []) if (rk && rk.what) risks.push(`${rk.what}${rk.chance_pct != null ? `: შანსი დაახლოებით ${Math.round(rk.chance_pct)}%` : ""}${rk.basis ? ` (${rk.basis})` : ""}.${rk.effect ? ` ${rk.effect}` : ""}${rk.check ? ` ${rk.check}` : ""}`);
+  const self = all.find((x) => x.player_id === c.player);
+  if (self && self.miss_prob >= 0.05 && self.miss_prob < 0.9) risks.push(`${name} თვითონ შეიძლება არ ითამაშოს: შანსი დაახლოებით ${Math.round(self.miss_prob * 100)}% (${basis(self)}). თუ არ ითამაშებს, ფსონი უქმდება და თანხა ბრუნდება. ${when}.`);
+  for (const x of all.filter((y) => y.player_id !== c.player && (y.usual_minutes || 0) >= 15).sort((a, b) => b.usual_minutes - a.usual_minutes)) {
+    const team = x.mine ? s.own.abbr : s.opp.abbr, mins = `ჩვეულებრივ ${Math.round(x.usual_minutes)} წუთი`;
+    if (x.miss_prob >= 0.1 && x.miss_prob < 0.9) {
+      const play = Math.round((1 - x.miss_prob) * 100);
+      const fx = x.mine ? `თუ ითამაშებს, ${name}-ს ${sameTeamFx(stat)}, ამიტომ ეს ნაკლებისკენ სწევს.` : scoring ? `თუ ითამაშებს, ${team} უფრო ძლიერი იქნება, ამიტომ ეს ოდნავ ნაკლებისკენ სწევს.` : `თუ ითამაშებს, ${team} უფრო ძლიერი იქნება.`;
+      risks.push(`${x.name} (${team}, ${mins}) საეჭვოა: ითამაშებს დაახლოებით ${play}% შანსით (${basis(x)}). ${fx} ${when}.`);
+    } else if (x.miss_prob >= 0.9 && (named(x) || x.mine)) {
+      const back = x.return_date && String(x.return_date).slice(0, 10) > String(s.tip).slice(0, 10) ? ` ESPN-ის შეფასებით დაბრუნება ${x.return_date.slice(8, 10)}.${x.return_date.slice(5, 7)}-ს არის მოსალოდნელი, მაშინ ${x.mine ? `${name}-ს წუთები შეიძლება შეუმცირდეს და ეს სიგნალი შესუსტდეს` : `${team} გაძლიერდება`}.` : "";
+      settled.push(`${x.name} (${team}, ${mins}) ამაღამ არ თამაშობს (${basis(x)}), ამიტომ ეს რისკი აღარ არის.${back}`);
+    } else if (x.miss_prob < 0.1 && named(x)) settled.push(`${x.name} (${team}) ოფიციალურ სიაში ${x.status && x.status !== "Not on the report" ? `„${x.status}“-ად წერია` : "არ არის"} და ითამაშებს დაახლოებით ${Math.round((1 - x.miss_prob) * 100)}% შანსით.`);
+  }
+  if (!risks.length && !settled.length) return "";
+  return `<div class="gbox risks"><div class="fbh">⚠️ რა შეიძლება შეიცვალოს მატჩამდე</div>
+    ${risks.length ? `<div class="why3">${risks.map((t2) => `<div class="wrow"><span class="wi">⚠️</span><div>${esc(t2)}</div></div>`).join("")}</div>` : `<p class="muted">ოფიციალურ სიაში ამ მატჩისთვის საეჭვო მნიშვნელოვანი მოთამაშე არ არის, ამიტომ შემადგენლობის მხრივ დიდ ცვლილებას არ ველით.</p>`}
+    ${settled.length ? `<div class="why3">${settled.map((t2) => `<div class="wrow"><span class="wi">✅</span><div><small>უკვე გარკვეულია</small>${esc(t2)}</div></div>`).join("")}</div>` : ""}</div>`;
+}
 function fillGameBox(root, c) {
   const el = root.querySelector(".gamebox");
   if (!el || !c.player || !c.date) { if (el) el.remove(); return; }
-  window.NBA.gameSummary(c.player, c.date).then((s) => { el.innerHTML = gameBoxHtml(s, c) || ""; })
+  window.NBA.gameSummary(c.player, c.date).then((s) => { el.innerHTML = (risksHtml(s, c) || "") + (gameBoxHtml(s, c) || ""); })
     .catch((e) => { el.innerHTML = `<p class="muted">თამაშის მონაცემი ვერ ჩაიტვირთა: ${esc(e.message)}</p>`; });
 }
 const GAMEBOX_SLOT = `<div class="gamebox"><p class="muted">🏀 თამაში და მეტოქე იტვირთება…</p></div>`;

@@ -411,3 +411,4 @@ tr.grow.g0 td { color: var(--good); }
 .gbox .fbh { font-weight: 700; font-size: 13.5px; margin-bottom: 4px; }
 .gbox .gconcl { margin: 6px 0 4px; font-size: 14px; }
 .gbox.chances p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.5; }
+.gbox.risks { border-color: #f0c36d; }
