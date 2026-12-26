@@ -718,6 +718,21 @@ async function gameSummary(pid, etD) {
   return { game_id: g.id, tip: g.game_date, final: g.is_final, home, away, own, opp, league: tf.league, line: ln, espn: pr };
 }
 
+/* 🏀 "ქულების პროგნოზი" page (scores.js), Levan 2026-12-26: written by agents/game_predict.py on the PC */
+async function scores() {
+  const [preds, periodTotals, totalBets, spreadBets, t] = await Promise.all([
+    cached("sc_preds", () => sb("game_predictions", { select: "*" }), 60000),
+    cached("sc_per", () => sb("game_period_lines", { select: "id,game_id,period,line", provider: "eq.DraftKings", period: "in.(q1,h1)", scope: "eq.game", market: "eq.total", kind: "eq.last" }), 60000),
+    cached("sc_tb", () => sb("game_total_bets", { select: "*", strategy: "eq.q1_under", order: "game_date.asc" }), 60000),
+    cached("sc_sb", () => sb("game_paper_bets", { select: "*", strategy: "eq.spread_margin4", order: "game_date.asc" }), 60000),
+    teams(),
+  ]);
+  const up = preds.filter((g) => g.final_home == null).map((g) => g.game_id);
+  const fullLines = up.length ? await cached("sc_full", () => sb("game_period_lines", { select: "id,game_id,provider,market,line,fetched_at", game_id: `in.(${up.join(",")})`, period: "eq.full", scope: "eq.game", kind: "eq.last" }), 60000) : [];
+  return { preds, periodTotals, totalBets, spreadBets, fullLines, teams: t };
+}
+const scoreLines = (gid) => sb("game_period_lines", { select: "*", game_id: `eq.${gid}` });
+
 /* router compatible with the old /api paths */
 async function nbaApi(path) {
   const u = new URL(path, "http://local");
@@ -762,4 +777,4 @@ async function notifySet(alertId, active) {
   const a = getAuth();
   await rpc("dash_notify_set", { p_code: a.code, p_alert_id: alertId, p_active: active, p_by: a.name });
 }
-window.NBA = { gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
+window.NBA = { scores, scoreLines, gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };

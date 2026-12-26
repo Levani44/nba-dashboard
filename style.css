@@ -412,3 +412,21 @@ tr.grow.g0 td { color: var(--good); }
 .gbox .gconcl { margin: 6px 0 4px; font-size: 14px; }
 .gbox.chances p { margin: 4px 0 0; font-size: 13.5px; line-height: 1.5; }
 .gbox.risks { border-color: #f0c36d; }
+
+/* 🏀 "ქულების პროგნოზი" page (2026-12-26) */
+.sc-grid { grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); }
+.sc-card { display: flex; flex-direction: column; }
+.sc-top { display: flex; justify-content: space-between; gap: 8px; font-size: 15px; margin-bottom: 6px; }
+.sc-t th, .sc-t td { padding: 5px 6px; }
+.sc-t th { position: static; }
+.sc-t tbody tr:hover { background: none; }
+.sc-our { color: var(--accent); font-weight: 700; }
+.sc-say { margin: 10px 0 0; font-size: 13.5px; }
+.sc-out { margin: 6px 0 0; font-size: 12.5px; }
+.sc-card .more { margin-top: auto; padding-top: 8px; text-align: right; font-size: 12px; color: var(--accent); }
+.sc-p { font-size: 13px; margin: 8px 0 0; }
+.sc-bets { grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); }
+.sc-rec { display: grid; grid-template-columns: 1.3fr 1fr 1fr; gap: 8px; padding: 7px 0; border-top: 1px solid var(--line); margin-top: 7px; font-variant-numeric: tabular-nums; }
+.sc-rec > :last-child { text-align: right; }
+#modal-body h3 { margin: 18px 0 8px; font-size: 14px; }
+@media (max-width: 560px) { .box-head { gap: 14px; } .box-head .s { font-size: 26px; white-space: nowrap; } }

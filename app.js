@@ -66,7 +66,7 @@ const VERDICT = {
 const STATUS = { new: ["ახალი", "info"], investigating: ["კვლევაშია", "warn"], concluded: ["დასრულებული", "good"], closed: ["დახურული", "mute"] };
 const RUN = { ok: "good", warning: "warn", failed: "bad", running: "info" };
 const AGENT_KA = { final_check: "ბოლო შემოწმება", brain_chat: "ჩატი", availability: "ტრავმები",
-  collector: "შემგროვებელი", integrity: "მონაცემთა აუდიტორი", validator: "ვალიდატორი", signals: "სიგნალები", researcher: "მკვლევარი",
+  collector: "შემგროვებელი", game_predict: "ქულების პროგნოზი", integrity: "მონაცემთა აუდიტორი", validator: "ვალიდატორი", signals: "სიგნალები", researcher: "მკვლევარი",
   reporter: "რეპორტიორი", tracker: "დამკვირვებელი", predictor: "პროგნოზისტი", evaluator: "შემფასებელი", odds: "ბაზრის ხაზები", report_numeric: "რიცხვითი ანგარიში", strategies: "სტრატეგიები", orchestrator: "ორკესტრატორი",
 };
 /* DATES (Levan 2026-12-08): always Georgian time (Asia/Tbilisi), written "09.12 04:30". DB game dates are US dates:
@@ -1638,7 +1638,7 @@ async function courtiqView() {
   view.querySelectorAll("tr[data-player]").forEach((tr) => (tr.onclick = () => openPlayer(tr.dataset.player)));
 }
 
-const ROUTES = { "": overview, games: gamesView, players: playersView, predictions: predictionsView, lines: linesView, alerts: alertsView, watch: watchView, strategies: strategiesView, courtiq: courtiqView, system: systemView };
+const ROUTES = { "": overview, games: gamesView, players: playersView, predictions: predictionsView, lines: linesView, alerts: alertsView, watch: watchView, strategies: strategiesView, courtiq: courtiqView, scores: scoresView, system: systemView };
 async function route() {
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
   const params = Object.fromEntries(new URLSearchParams(qs || ""));

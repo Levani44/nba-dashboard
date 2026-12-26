@@ -1,0 +1,160 @@
+"use strict";
+/* 🏀 "ქულების პროგნოზი" (#/scores), Levan 2026-12-26: our own expected points of both teams, total, margin, halves and
+   quarters beside DraftKings, Pinnacle and bet365, and after the game the real result and who was closer.
+   Data: NBA.scores() / NBA.scoreLines() (game_predictions, game_period_lines, game_total_bets, game_paper_bets),
+   written by agents/game_predict.py on the PC. The market is shown next to our number, it never changes it. */
+const SC_PER = [["q1", "1-ლი მეოთხედი"], ["q2", "მე-2 მეოთხედი"], ["h1", "პირველი ნახევარი"], ["q3", "მე-3 მეოთხედი"], ["q4", "მე-4 მეოთხედი"], ["h2", "მეორე ნახევარი"]];
+const SC_BOOKS = ["DraftKings", "Pinnacle", "bet365"];
+const SC_NEW = "2026-12-26T06:00:00Z";
+let scPart = "all", scMore = false;
+const scN = (v) => (v == null || v === "" || isNaN(v) ? null : Number(v));
+const scAvg = (a) => (a.length ? a.reduce((s, x) => s + x, 0) / a.length : null);
+const scTeam = (d, id) => d.teams[id] || { abbreviation: id, display_name: id };
+const scShort = (t) => String(t.display_name || t.abbreviation).split(" ").slice(-1)[0];
+/* who wins by how many points: "LAL 6.5" (from the home margin; a bookmaker's home line is the margin with a minus) */
+const scMargin = (g, d, m) => { const v = scN(m); if (v == null) return "–"; if (Math.abs(v) < 0.05) return "თანაბარი";
+  return `${esc(scTeam(d, v > 0 ? g.home_team_id : g.away_team_id).abbreviation)} ${num(Math.abs(v))}`; };
+const scLineM = (g, d, sp) => scMargin(g, d, scN(sp) == null ? null : -scN(sp));
+const scPts = (x) => num(x, 1);
+
+/* one plain sentence: who wins by how much and how many points, ours and the bookmaker's */
+function scSay(g, d) {
+  const m = scN(g.our_margin), t = scN(g.our_total), sp = scN(g.dk_home_spread), dt = scN(g.dk_total);
+  const who = (v) => scShort(scTeam(d, v > 0 ? g.home_team_id : g.away_team_id));
+  let s = `ჩვენი გათვლით ${who(m)} მოიგებს ${num(Math.abs(m), 0) === "0" ? "1 ქულაზე ნაკლები სხვაობით" : `${num(Math.abs(m), 0)} ქულით`} და ჯამში ${num(t, 0)} ქულა დაგროვდება.`;
+  if (sp != null && dt != null) s += ` DraftKings ${sp === 0 ? "თანაბარ მატჩს" : `${who(-sp)}-ის ${num(Math.abs(sp))} ქულით მოგებას`} და ${num(dt)} ქულას ელის.`;
+  else s += " ბუკმეკერის ხაზი ჯერ არ გამოჩენილა.";
+  return s;
+}
+
+/* Pinnacle and bet365 (OddsPapi) in one line under the table */
+function scOther(g, d) {
+  const r = SC_BOOKS.slice(1).map((b) => { const f = (m) => d.fullLines.find((l) => l.game_id === g.game_id && l.provider === b && l.market === m), t = f("total"), s = f("spread");
+    return t || s ? `${b}: ტოტალი <b>${num(t?.line)}</b>, ფორა <b>${scLineM(g, d, s?.line)}</b>` : ""; }).filter(Boolean);
+  return r.length ? `<p class="muted sc-out">${r.join("<br>")}</p>` : "";
+}
+
+function scCard(g, d) {
+  const fin = g.final_home != null, h = scTeam(d, g.home_team_id), a = scTeam(d, g.away_team_id);
+  const wp = scN(g.home_win_prob), row = (t, our, dk, real, p) => `<tr><td><span class="team"><img src="${esc(t.logo_url)}" alt="" loading="lazy"><b>${esc(t.abbreviation)}</b></span></td>
+    <td class="num sc-our">${scPts(our)}</td><td class="num">${dk == null ? "–" : scPts(dk)}</td>${fin ? `<td class="num"><b>${real}</b></td>` : `<td class="num muted">${p == null ? "–" : pct(p, 0)}</td>`}</tr>`;
+  const outs = [[a, g.away_team_id], [h, g.home_team_id]].map(([t, id]) => { const o = g.out_players?.[id] || []; return o.length ? `${esc(t.abbreviation)}: ${o.slice(0, 3).map((x) => esc(x.name)).join(", ")}${o.length > 3 ? ` და კიდევ ${o.length - 3}` : ""}` : ""; }).filter(Boolean);
+  return `<div class="card click sc-card" data-sc="${esc(g.game_id)}">
+    <div class="sc-top"><b>${esc(a.abbreviation)} – ${esc(h.abbreviation)}</b><span class="muted">${geTip(g.game_date)}</span></div>
+    <table class="sc-t"><thead><tr><th>გუნდი</th><th class="num">ჩვენ</th><th class="num">DraftKings</th><th class="num">${fin ? "შედეგი" : "მოგების შანსი"}</th></tr></thead><tbody>
+      ${row(a, g.our_away_pts, g.dk_away_pts, g.final_away, wp == null ? null : 1 - wp)}${row(h, g.our_home_pts, g.dk_home_pts, g.final_home, wp)}
+      <tr><td>ტოტალი</td><td class="num sc-our">${scPts(g.our_total)}</td><td class="num">${scPts(g.dk_total)}</td><td class="num">${fin ? `<b>${g.final_home + g.final_away}</b>` : ""}</td></tr>
+      <tr><td>ვინ რამდენით</td><td class="num sc-our">${scMargin(g, d, g.our_margin)}</td><td class="num">${scLineM(g, d, g.dk_home_spread)}</td><td class="num">${fin ? `<b>${scMargin(g, d, g.final_home - g.final_away)}</b>` : ""}</td></tr></tbody></table>
+    ${scOther(g, d)}<p class="sc-say">${scSay(g, d)}</p>
+    ${outs.length ? `<p class="muted sc-out">🩹 სავარაუდოდ აკლიათ: ${outs.join(" · ")}</p>` : ""}
+    <div class="more">მეოთხედები და ყველა ხაზი →</div></div>`;
+}
+
+/* ---- miss of our number and of DraftKings, on the same games ---- */
+function scMiss(rows, d) {
+  const q1 = {}, h1 = {};
+  for (const l of d.periodTotals) (l.period === "q1" ? q1 : h1)[l.game_id] = scN(l.line);
+  const f = rows.filter((g) => g.final_home != null && g.dk_total != null && g.dk_home_spread != null);
+  const pair = (list, our, mk, real) => { const o = [], m = []; for (const g of list) { const x = our(g), y = mk(g), r = real(g); if ([x, y, r].some((v) => v == null || isNaN(v))) continue; o.push(Math.abs(x - r)); m.push(Math.abs(y - r)); }
+    return { n: o.length, our: scAvg(o), mk: scAvg(m), closer: o.filter((x, i) => x < m[i] - 0.049).length, tie: o.filter((x, i) => Math.abs(x - m[i]) < 0.05).length }; };
+  const per = (k, src) => pair(f, (g) => scN(g.periods?.[k]?.home) + scN(g.periods?.[k]?.away), (g) => src[g.game_id], (g) => (g.final_periods?.[k] ? g.final_periods[k].home + g.final_periods[k].away : null));
+  const th = pair(f, (g) => scN(g.our_home_pts), (g) => scN(g.dk_home_pts), (g) => g.final_home), ta = pair(f, (g) => scN(g.our_away_pts), (g) => scN(g.dk_away_pts), (g) => g.final_away);
+  const n = th.n + ta.n;
+  return [["გუნდის ქულები", { n, our: n ? (th.our * th.n + ta.our * ta.n) / n : null, mk: n ? (th.mk * th.n + ta.mk * ta.n) / n : null, closer: th.closer + ta.closer, tie: th.tie + ta.tie }, "გუნდიდან"],
+    ["ტოტალი", pair(f, (g) => scN(g.our_total), (g) => scN(g.dk_total), (g) => g.final_home + g.final_away), "თამაშიდან"],
+    ["სხვაობა (ფორა)", pair(f, (g) => scN(g.our_margin), (g) => -scN(g.dk_home_spread), (g) => g.final_home - g.final_away), "თამაშიდან"],
+    ["1-ლი მეოთხედი", per("q1", q1), "თამაშიდან"], ["პირველი ნახევარი", per("h1", h1), "თამაშიდან"]];
+}
+function scWinner(rows) {
+  const f = rows.filter((g) => g.final_home != null && g.home_win_prob != null);
+  return { n: f.length, ok: f.filter((g) => (Number(g.home_win_prob) > 0.5) === (g.final_home > g.final_away)).length };
+}
+
+/* ---- test bets ---- */
+const scRec = (bs) => { const s = bs.filter((b) => ["won", "lost", "push"].includes(b.result)), w = s.filter((b) => b.result === "won").length, l = s.filter((b) => b.result === "lost").length;
+  return { w, l, n: w + l, pl: s.reduce((a, b) => a + Number(b.profit || 0), 0), open: bs.filter((b) => !b.result).length }; };
+const scRecHtml = (label, r) => `<div class="sc-rec"><span class="muted">${label}</span>${r.n ? `<span><b>${r.w}–${r.l}</b> (${pct(r.w / r.n, 0)})</span><span class="${sclass(r.pl)}">${units(r.pl)} ერთ.</span>` : `<span class="muted">${r.open ? "შედეგს ველოდებით" : "ჯერ არ არის"}</span><span></span>`}</div>`;
+function scSpreadBet(g, home) {   // result of a spread bet on one side at DraftKings' line
+  const v = (g.final_home - g.final_away) + Number(g.dk_home_spread), o = Number((home ? g.details?.home_spread_odds : g.details?.away_spread_odds) || 1.91);
+  return v === 0 ? { result: "push", profit: 0 } : (v > 0) === home ? { result: "won", profit: o - 1 } : { result: "lost", profit: -1 };
+}
+function scBets(d) {
+  const live = d.spreadBets.filter((b) => b.mode === "live" && b.result !== "void"), start = live.map((b) => b.game_date).sort()[0] || SC_NEW;
+  const f = d.preds.filter((g) => g.final_home != null && g.dk_home_spread != null), old = f.filter((g) => g.game_date < start), now = f.filter((g) => g.game_date >= start);
+  const dogs = (l) => l.filter((g) => Math.abs(g.dk_home_spread) >= 7).map((g) => scSpreadBet(g, Number(g.dk_home_spread) > 0));
+  const rule = old.filter((g) => Math.abs(g.spread_gap) >= 4).map((g) => scSpreadBet(g, Number(g.spread_gap) > 0));
+  const q = (m) => scRec(d.totalBets.filter((b) => b.mode === m));
+  const box = (t, txt, a, b, extra = "") => `<div class="card"><h2>${t}</h2><p class="muted sc-p">${txt}</p>${scRecHtml("ახალი თამაშები", a)}${scRecHtml("წარსული თამაშები", b)}${extra}</div>`;
+  const openQ = d.totalBets.filter((b) => b.mode === "live" && !b.result), openS = live.filter((b) => !b.result);
+  const nm = (b) => `${esc(scTeam(d, b.away_team_id).abbreviation)} – ${esc(scTeam(d, b.home_team_id).abbreviation)}`;
+  const lst = (xs, fn) => (xs.length ? `<p class="sc-p">ღია ფსონები:<br>${xs.map(fn).join("<br>")}</p>` : "");
+  return `<h2 class="wgh">სატესტო ფსონები <small class="muted">რეალური ფული არ იდება, თითო ფსონი 1 ერთეულია</small></h2><div class="grid sc-bets">
+    ${box("ფორა ჩვენი გათვლით", "სატესტო ფსონი იდება, როცა ჩვენი სხვაობა DraftKings-ის ფორას 4 ქულით ან მეტით შორდება.", scRec(live), scRec(rule), lst(openS, (b) => `${nm(b)}: <b>${esc(scTeam(d, b.pick === "home" ? b.home_team_id : b.away_team_id).abbreviation)} ${sgn((b.pick === "home" ? 1 : -1) * b.home_spread)}</b> · ${Number(b.odds_dec).toFixed(2)}`))}
+    ${box("შესადარებლად: ყოველთვის სუსტი გუნდი", "აქ ჩვენი გათვლა საერთოდ არ მონაწილეობს: ყოველთვის ვიღებთ გუნდს, რომელსაც 7 ქულით ან მეტით წაგებას უწინასწარმეტყველებენ. თუ ესეც ასევე იგებს, წინა წესის მოგება ჩვენი გათვლის დამსახურება არ არის.", scRec(dogs(now)), scRec(dogs(old)))}
+    ${box("1-ლი მეოთხედის ნაკლები", "ყველა თამაშზე ვიღებთ პირველი მეოთხედის ტოტალის ნაკლებს, DraftKings-ის ხაზითა და კოეფიციენტით. წარსულში ეს კარგად ჩანდა, მაგრამ დაახლოებით 10 სახის ხაზიდან ამოვარჩიეთ, ამიტომ მხოლოდ ახალი თამაშების შედეგი გვეტყვის, მართლა მუშაობს თუ არა.", q("live"), q("backtest"), lst(openQ, (b) => `${nm(b)}: <b>ნაკლები ${num(b.line)}</b> · ${Number(b.odds_dec).toFixed(2)}`))}
+  </div>`;
+}
+
+async function scoresView() {
+  const d = await NBA.scores(), now = Date.now();
+  const up = d.preds.filter((g) => g.final_home == null && new Date(g.game_date) > now - 4 * 36e5).sort((a, b) => a.game_date.localeCompare(b.game_date));
+  const done = d.preds.filter((g) => g.final_home != null).sort((a, b) => b.game_date.localeCompare(a.game_date));
+  const part = done.filter((g) => scPart === "all" || (scPart === "new") === (g.mode === "live")), miss = scMiss(part, d), w = scWinner(part);
+  const arch = scMore ? done : done.slice(0, 15), who = (c) => (c === "ours" ? pill("ჩვენ", "good") : c === "market" ? pill("DraftKings", "mute") : c ? pill("თანაბრად", "mute") : "–");
+  view.innerHTML = `
+    <div class="head"><div><h1>ქულების პროგნოზი</h1><p class="sub">რამდენ ქულას დააგროვებს თითო გუნდი: მთელ მატჩში, ნახევრებში და მეოთხედებში. რიცხვს თვითონ ვითვლით, ბუკმეკერის ხაზი კი გვერდით გვიწერია შესადარებლად და ჩვენს რიცხვს არ ცვლის.</p></div></div>
+    <h2 class="wgh" style="margin-top:0">მომდევნო მატჩები <small class="muted">${up.length ? `${up.length} მატჩი · გათვლა ${geTip(up.map((g) => g.made_at).sort().at(-1))}` : ""}</small></h2>
+    ${up.length ? `<div class="grid sc-grid">${up.map((g) => scCard(g, d)).join("")}</div>` : `<div class="card empty">მომდევნო მატჩების გათვლა ჯერ არ არის. ახალი გათვლა 15:00-ზე კეთდება.</div>`}
+    <div class="card mt"><div class="toolbar" style="justify-content:space-between"><h2 style="margin:0">საშუალოდ რამდენი ქულით ვცდებით</h2><div class="chips">${[["all", "ყველა"], ["new", "ახალი თამაშები"], ["old", "წარსული თამაშები"]].map(([k, l]) => `<button class="chip sm ${k === scPart ? "on" : ""}" data-p="${k}">${l}</button>`).join("")}</div></div>
+      ${part.length ? `<div class="table-wrap mt"><table><thead><tr><th>რას ვადარებთ</th><th class="num">ჩვენი ცდომილება</th><th class="num">DraftKings-ის</th><th class="num">ჩვენ უფრო ახლოს</th></tr></thead><tbody>
+        ${miss.map(([l, m, unit]) => `<tr><td>${l}</td><td class="num ${m.n && m.our < m.mk ? "up" : ""}"><b>${num(m.our)}</b></td><td class="num">${num(m.mk)}</td><td class="num">${m.n ? `${m.closer} <small class="muted">${m.n} ${unit}</small>` : "–"}</td></tr>`).join("")}</tbody></table></div>
+        <p class="muted sc-p">რაც ნაკლებია ცდომილება, მით უკეთესია. გამარჯვებული სწორად გამოვიცანით ${w.ok}-ჯერ ${w.n} თამაშიდან (${pct(w.n ? w.ok / w.n : null, 0)}). „წარსული“ არის თამაშები, რომლებიც უკვე ჩატარებული იყო, როცა ეს გვერდი გაკეთდა. მათზე გათვლა მხოლოდ იმ მონაცემებით გაკეთდა, რაც მატჩამდე ვიცოდით.</p>` : `<div class="empty">აქ ჯერ დასრულებული თამაში არ არის.</div>`}</div>
+    ${scBets(d)}
+    <div class="card mt"><h2>დასრულებული მატჩები <small class="muted" style="font-weight:400">${done.length}</small></h2>${done.length ? `<div class="table-wrap"><table><thead><tr><th>დრო</th><th>მატჩი</th><th class="num">ჩვენი ანგარიში</th><th class="num">შედეგი</th><th class="num">ტოტალი: ჩვენ</th><th class="num">DraftKings</th><th class="num">შედეგი</th><th>ტოტალთან ახლოს</th><th>სხვაობასთან ახლოს</th></tr></thead><tbody>
+      ${arch.map((g) => `<tr class="click" data-sc="${esc(g.game_id)}"><td class="muted">${geTip(g.game_date)}</td><td><b>${esc(scTeam(d, g.away_team_id).abbreviation)} – ${esc(scTeam(d, g.home_team_id).abbreviation)}</b></td><td class="num">${num(g.our_away_pts, 0)} – ${num(g.our_home_pts, 0)}</td><td class="num"><b>${g.final_away} – ${g.final_home}</b>${otTag(g.periods_played)}</td><td class="num">${num(g.our_total)}</td><td class="num">${num(g.dk_total)}</td><td class="num"><b>${g.final_home + g.final_away}</b></td><td>${who(g.total_closer)}</td><td>${who(g.margin_closer)}</td></tr>`).join("")}</tbody></table></div>
+      ${!scMore && done.length > 15 ? `<button class="linkbtn more-btn" id="sc-more">ყველას ჩვენება (${done.length})</button>` : ""}` : `<div class="empty">ჯერ არ არის</div>`}</div>`;
+  view.querySelectorAll("[data-p]").forEach((b) => (b.onclick = () => { scPart = b.dataset.p; scoresView(); }));
+  view.querySelectorAll("[data-sc]").forEach((b) => (b.onclick = () => openScore(b.dataset.sc)));
+  const more = $("#sc-more"); if (more) more.onclick = () => { scMore = true; scoresView(); };
+}
+
+/* everything about one game */
+async function openScore(id) {
+  modal(`<div class="loading">იტვირთება…</div>`);
+  const [d, lines] = await Promise.all([NBA.scores(), NBA.scoreLines(id)]);
+  const g = d.preds.find((x) => x.game_id === id), h = scTeam(d, g.home_team_id), a = scTeam(d, g.away_team_id), fin = g.final_home != null;
+  const L = {}; for (const l of lines) { const k = `${l.provider}|${l.period}|${l.scope}|${l.market}`; if (!L[k] || l.kind === "last") L[k] = l; }
+  const ln = (b, p, s, m) => L[`${b}|${p}|${s}|${m}`];
+  const books = SC_BOOKS.filter((b) => b === "DraftKings" || lines.some((l) => l.provider === b));
+  const tot = (l) => (l?.line == null ? "–" : `<b>${num(l.line)}</b>${l.odds_a ? ` <small class="muted">${Number(l.odds_a).toFixed(2)} / ${Number(l.odds_b).toFixed(2)}</small>` : ""}`);
+  const ourP = (p, s) => { const x = g.periods?.[p]; return x ? (s ? scN(x[s]) : scN(x.home) + scN(x.away)) : null; };
+  const realP = (p, s) => { const x = g.final_periods?.[p]; return x ? (s ? x[s] : x.home + x.away) : null; };
+  const dk = { total: g.dk_total == null ? "–" : `<b>${num(g.dk_total)}</b> <small class="muted">${num(g.dk_over_odds, 2)} / ${num(g.dk_under_odds, 2)}</small>`,
+    spread: `<b>${scLineM(g, d, g.dk_home_spread)}</b>`, ml: g.dk_home_ml ? `${num(g.dk_away_ml, 2)} / ${num(g.dk_home_ml, 2)}` : "–" };
+  const cell = (b, m) => { if (b === "DraftKings") return dk[m]; const l = ln(b, "full", "game", m === "ml" ? "moneyline" : m); return !l ? "–" : m === "total" ? tot(l) : m === "spread" ? `<b>${scLineM(g, d, l.line)}</b>` : `${num(l.odds_b, 2)} / ${num(l.odds_a, 2)}`; };
+  const head = `<th></th><th class="num">ჩვენ</th>${books.map((b) => `<th class="num">${b}</th>`).join("")}${fin ? `<th class="num">შედეგი</th>` : ""}`;
+  const tr = (l, our, f, real) => `<tr><td>${l}</td><td class="num sc-our">${our}</td>${books.map((b) => `<td class="num">${f(b)}</td>`).join("")}${fin ? `<td class="num"><b>${real ?? "–"}</b></td>` : ""}</tr>`;
+  const times = books.map((b) => { const t = b === "DraftKings" ? g.details?.line_fetched_at : lines.filter((l) => l.provider === b && l.kind === "last").map((l) => l.fetched_at).sort().at(-1); return t && String(t).includes("T") ? `${b} ${geTip(t)}` : ""; }).filter(Boolean);
+  const outs = [[a, g.away_team_id], [h, g.home_team_id]].map(([t, tid]) => { const o = g.out_players?.[tid] || []; return o.length ? `<p class="sc-p"><b>${esc(t.abbreviation)}</b>: ${o.map((x) => `${esc(x.name)} <small class="muted">გამოტოვებს ${x.pct}% შანსით${x.minutes ? `, ჩვეულებრივ ${num(x.minutes, 0)} წუთს თამაშობს` : ""}</small>`).join(", ")}</p>` : ""; }).join("");
+  const bets = [...d.totalBets.filter((b) => b.game_id === id && b.mode === "live").map((b) => [`1-ლი მეოთხედი: ნაკლები ${num(b.line)} · ${Number(b.odds_dec).toFixed(2)}`, b]),
+    ...d.spreadBets.filter((b) => b.game_id === id && b.mode === "live").map((b) => [`ფორა: ${esc(scTeam(d, b.pick === "home" ? b.home_team_id : b.away_team_id).abbreviation)} ${sgn((b.pick === "home" ? 1 : -1) * b.home_spread)} · ${Number(b.odds_dec).toFixed(2)}`, b])];
+  modal(`<div class="box-head"><div class="t"><img src="${esc(a.logo_url)}" alt=""><div>${esc(a.abbreviation)}</div></div>
+      <div class="s">${fin ? `${g.final_away} – ${g.final_home}` : `${num(g.our_away_pts, 0)} – ${num(g.our_home_pts, 0)}`}</div>
+      <div class="t"><img src="${esc(h.logo_url)}" alt=""><div>${esc(h.abbreviation)}</div></div></div>
+    <p class="sub" style="text-align:center">${geTip(g.game_date)} · ${fin ? `დასრულდა${otTag(g.periods_played)}, ჩვენი პროგნოზი იყო ${num(g.our_away_pts, 0)} – ${num(g.our_home_pts, 0)}` : "ჩვენი სავარაუდო ანგარიში"}</p>
+    <p>${fin ? "მატჩამდე ასე ვფიქრობდით: " : ""}${scSay(g, d)} ${g.home_win_prob != null ? `${esc(scShort(h))}-ის მოგების შანსი ჩვენი გათვლით ${pct(g.home_win_prob, 0)}-ია.` : ""}</p>
+    <h3>მთელი მატჩი</h3><div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>
+      ${tr(`${esc(a.abbreviation)} ქულები`, scPts(g.our_away_pts), (b) => (b === "DraftKings" && !ln(b, "full", "away", "total") ? num(g.dk_away_pts) : tot(ln(b, "full", "away", "total"))), g.final_away)}
+      ${tr(`${esc(h.abbreviation)} ქულები`, scPts(g.our_home_pts), (b) => (b === "DraftKings" && !ln(b, "full", "home", "total") ? num(g.dk_home_pts) : tot(ln(b, "full", "home", "total"))), g.final_home)}
+      ${tr("ტოტალი", scPts(g.our_total), (b) => cell(b, "total"), g.final_home + g.final_away)}
+      ${tr("ვინ რამდენით იგებს (ფორა)", scMargin(g, d, g.our_margin), (b) => cell(b, "spread"), scMargin(g, d, g.final_home - g.final_away))}
+      ${tr(`მოგება: ${esc(a.abbreviation)} / ${esc(h.abbreviation)}`, g.home_win_prob == null ? "–" : `${pct(1 - g.home_win_prob, 0)} / ${pct(g.home_win_prob, 0)}`, (b) => cell(b, "ml"), esc((g.final_home > g.final_away ? h : a).abbreviation))}
+    </tbody></table></div>
+    <h3>მეოთხედები და ნახევრები <small class="muted" style="font-weight:400">ორივე გუნდის ჯამი</small></h3><div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>
+      ${SC_PER.map(([p, l]) => tr(p[0] === "h" ? `<b>${l}</b>` : l, scPts(ourP(p)), (b) => tot(ln(b, p, "game", "total")), realP(p))).join("")}</tbody></table></div>
+    <h3>თითო გუნდი მეოთხედებში</h3><div class="table-wrap"><table><thead><tr><th></th><th class="num">${esc(a.abbreviation)}: ჩვენ</th><th class="num">DraftKings</th>${fin ? `<th class="num">შედეგი</th>` : ""}<th class="num">${esc(h.abbreviation)}: ჩვენ</th><th class="num">DraftKings</th>${fin ? `<th class="num">შედეგი</th>` : ""}</tr></thead><tbody>
+      ${SC_PER.map(([p, l]) => `<tr><td>${p[0] === "h" ? `<b>${l}</b>` : l}</td>${["away", "home"].map((s) => `<td class="num sc-our">${scPts(ourP(p, s))}</td><td class="num">${tot(ln("DraftKings", p, s, "total"))}</td>${fin ? `<td class="num"><b>${realP(p, s) ?? "–"}</b></td>` : ""}`).join("")}</tr>`).join("")}</tbody></table></div>
+    ${outs ? `<h3>სავარაუდოდ აკლიათ</h3>${outs}<p class="muted sc-p">ეს ინფორმაციისთვისაა. შევამოწმეთ და არმყოფი მოთამაშეების გამოკლებამ ჩვენი რიცხვი უფრო ზუსტი ვერ გახადა, ამიტომ გათვლას არ ცვლის.</p>` : ""}
+    ${bets.length ? `<h3>სატესტო ფსონები ამ მატჩზე</h3>${bets.map(([t, b]) => `<p class="sc-p">${t} ${b.result ? pill(...(b.result === "void" ? ["გაუქმდა", "mute"] : RES[b.result])) : pill("ღიაა", "info")}</p>`).join("")}` : ""}
+    <p class="muted sc-p">ხაზის გვერდით პატარა რიცხვები კოეფიციენტებია: მეტი / ნაკლები. მოგების სტრიქონში ბუკმეკერებთან კოეფიციენტებია, ჩვენთან კი შანსი.${times.length ? ` ხაზების დრო: ${times.join(", ")}.` : ""}${fin ? " დასრულებულ წარსულ მატჩებზე მე-2, მე-3 და მე-4 მეოთხედისა და მეორე ნახევრის ხაზი პირველი გამოქვეყნებული ხაზია." : ""} მეორე ნახევრის შედეგში დამატებითი დროც ითვლება, როგორც ბუკმეკერებთან.</p>`);
+}
