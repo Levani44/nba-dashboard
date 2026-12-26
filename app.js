@@ -1449,7 +1449,23 @@ function plChart(by, names) {
     <text x="${P}" y="${H - 6}" font-size="11" fill="currentColor" opacity=".6">${esc(slateDM(days[0]))}</text><text x="${W - P}" y="${H - 6}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${esc(slateDM(days.at(-1)))}</text>
   </svg><div class="chips">${names.map((k) => `<span class="muted" style="font-size:12px"><span style="display:inline-block;width:10px;height:3px;background:${colors[k]};vertical-align:middle"></span> ${esc(STRAT[k][0])}</span>`).join(" · ")}</div></div>`;
 }
-const betCell = (r) => `${esc(LINE_STAT_KA[r.stat] || r.stat)} <b>${SIDE_KA[r.side]} ${num(r.line)}</b> <small class="muted">${esc(decOdds(r.odds))}</small>`;
+const betCell = (r) => `${esc(LINE_STAT_KA[r.stat] || r.stat)} <b>${SIDE_KA[r.side]} ${num(r.line)}</b> <small class="muted">${esc(decOdds(r.odds))}${r.details?.quotes ? ` · ${esc(bookName(r.details.book))}` : ""}</small>`;
+/* since 26.12 a strategy bet goes to the best of three books (agents/books.py); details.dk_bet = the same bet at DraftKings */
+const bookName = (b) => String(b || "DraftKings").replace(" (OP)", "");
+function booksBox(rows) {
+  const t = rows.filter((r) => r.placed && r.details?.quotes && r.strategy !== "control");
+  if (!t.length) return "";
+  const n = {}; t.forEach((r) => { const k = bookName(r.details.book); n[k] = (n[k] || 0) + 1; });
+  const dk = (r) => { const b = r.details.dk_bet; if (r.actual == null || +r.actual === +b.line) return 0; return (+r.actual > +b.line) === (b.side === "over") ? Number(decOdds(b.odds)) - 1 : -1; };
+  const both = t.filter((r) => ["won", "lost", "push"].includes(r.result) && r.details.dk_bet?.placed), only = t.filter((r) => !r.details.dk_bet?.placed);
+  const mine = both.reduce((a, r) => a + Number(r.profit || 0), 0), theirs = both.reduce((a, r) => a + dk(r), 0);
+  const od = only.filter((r) => ["won", "lost", "push"].includes(r.result));
+  return `<div class="card mt"><h2>სამი ბუკმეიკერი <small class="muted" style="font-weight:400">26.12-დან</small></h2>
+    <p class="muted" style="margin:4px 0 8px;font-size:13px">სტრატეგია ჯერ თავის რიცხვს ითვლის, მერე კი ფსონი იმ ბუკმეიკერთან იდება, სადაც ამ რიცხვისთვის ხაზი და კოეფიციენტი ყველაზე ხელსაყრელია.</p>
+    <p style="margin:0 0 6px">ფსონები: ${Object.entries(n).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${esc(k)} <b>${v}</b>`).join(" · ")}</p>
+    <p style="margin:0 0 6px">${both.length ? `${both.length} დახურულ ფსონზე შედეგი <b class="${sclass(mine)}">${units(mine)}</b> ერთეულია. იგივე ფსონები მხოლოდ DraftKings-თან <b class="${sclass(theirs)}">${units(theirs)}</b> ერთეული იქნებოდა.` : "შედარება DraftKings-თან გამოჩნდება, როცა პირველი ფსონები დაიხურება."}</p>
+    ${only.length ? `<p style="margin:0">DraftKings-ით არ დაიდებოდა <b>${only.length}</b> ფსონი${od.length ? `, დახურულების შედეგია <b class="${sclass(od.reduce((a, r) => a + Number(r.profit || 0), 0))}">${units(od.reduce((a, r) => a + Number(r.profit || 0), 0))}</b> ერთეული` : ""}.</p>` : ""}</div>`;
+}
 const actCell = (r) => (r.actual == null ? (r.result === "void" ? `<span class="miss">OUT</span>` : `<span class="muted">–</span>`) : `<b>${num(r.actual, 0)}</b> <small class="minl">${num(r.actual_minutes, 0)}min</small>`);
 const whyCell = (r) => (r.skip_reasons || []).map((x) => esc(x.text)).join("; ") || esc(r.details?.why || "");
 /* Fibonacci card: hit % per stat (points first) and per side */
@@ -1485,10 +1501,11 @@ async function strategiesView() {
   const flt = (r) => sfilter === "all" ? r.strategy !== "control" : sfilter === "filtered" ? !r.placed : r.strategy === sfilter && r.placed;
   const settled = d.bets.filter((r) => r.result && flt(r)).slice(-80).reverse();
   view.innerHTML = `
-    <div class="head"><div><h1>სტრატეგიები</h1><p class="sub">სატესტო ფსონები (ფულის გარეშე): რეალური ფული არ იდება. 1 ერთეული თითო ფსონზე, DraftKings-ის ფასით. ყოველდღე 15:00-ზე იდება და მატჩის შემდეგ თვითონ იხურება.</p></div>
+    <div class="head"><div><h1>სტრატეგიები</h1><p class="sub">სატესტო ფსონები (ფულის გარეშე): რეალური ფული არ იდება. 1 ერთეული თითო ფსონზე. 26.12-დან ავტომატური სტრატეგიები DraftKings-ის, Pinnacle-ის და bet365-ის ხაზებიდან ირჩევს, მანამდე მხოლოდ DraftKings იყო. ყოველდღე 15:00-ზე იდება და მატჩის შემდეგ თვითონ იხურება.</p></div>
       <div class="toolbar"><div class="chips"><button class="chip ${smode === "live" ? "on" : ""}" data-m="live">რეალური დროით</button><button class="chip ${smode === "backtest" ? "on" : ""}" data-m="backtest">ისტორიული ტესტი</button></div></div></div>
-    <div class="card notice">ℹ️ ${smode === "backtest" ? "ისტორიული ტესტი: იგივე წესები გაშვებულია წარსულ დღეებზე (6 ნოემბრიდან, როცა ხაზების შენახვა დავიწყეთ), მხოლოდ იმ დღემდე ცნობილი მონაცემებით. " : ""}შედეგს ენდე მხოლოდ 100+ დახურული ფსონის შემდეგ (დაახლ. 2–3 კვირა). მანამდე ეს უბრალოდ ხმაურია. „საჭიროა ≥“ = მოგების %, რომელიც ბაზრის ფასით ნულზე გასასვლელად გჭირდება.</div>
+    <div class="card notice">ℹ️ ${smode === "backtest" ? "ისტორიული ტესტი: იგივე წესები გაშვებულია წარსულ დღეებზე (6 ნოემბრიდან, როცა ხაზების შენახვა დავიწყეთ), მხოლოდ იმ დღემდე ცნობილი მონაცემებით. " : ""}შედეგს ენდე მხოლოდ 100+ დახურული ფსონის შემდეგ (დაახლ. 2–3 კვირა). მანამდე ცოტა თამაშია და შედეგი შეიძლება შემთხვევითი იყოს. „საჭიროა ≥“ = მოგების %, რომელიც ბაზრის ფასით ნულზე გასასვლელად გჭირდება.</div>
     <div class="grid cols-2 mt">${names.map(card).join("")}</div>
+    ${booksBox(d.bets)}
     ${plChart(by, names)}
     <div class="card mt"><h2>დღევანდელი ფსონები <small class="muted" style="font-weight:400">${open.length}</small></h2>${open.length ? `<div class="table-wrap"><table><thead><tr><th>მოთამაშე</th><th>სტრატეგია</th><th>ფსონი</th><th class="num">მოლოდინი</th><th class="num">მოდელი</th><th class="num">ბაზარი</th><th class="num">უპირატ.</th><th>რატომ</th></tr></thead><tbody>
       ${open.map((r) => `<tr class="click" data-player="${esc(r.player_id)}"><td><b>${esc(r.player_name)}</b> <small class="muted">${esc(gameWhen(r.game_date, { game: r.game_id }))}</small></td><td>${esc((STRAT[r.strategy]?.[0] || r.strategy))}</td><td>${betCell(r)}</td><td class="num">${num(r.expected)}</td><td class="num">${pct(r.model_prob, 0)}</td><td class="num">${pct(r.fair_prob, 0)}</td><td class="num up">${pct(r.edge, 1)}</td><td class="muted" style="font-size:12.5px">${r.strategy === "reversion" ? `საშუალო ${num(r.details?.baseline)} → ბოლო: ${(r.details?.values || []).map((v) => num(v, 0)).join(" · ")}` : ["fibonacci", "compensation", "compensation_inj"].includes(r.strategy) ? fibCell(r) : whyCell(r)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">${smode === "live" ? "დღეს ღია ფსონი არ არის. ახლები 15:00-ზე ჩნდება." : "ღია ფსონი არ არის"}</div>`}</div>
