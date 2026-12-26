@@ -430,3 +430,8 @@ tr.grow.g0 td { color: var(--good); }
 .sc-rec > :last-child { text-align: right; }
 #modal-body h3 { margin: 18px 0 8px; font-size: 14px; }
 @media (max-width: 560px) { .box-head { gap: 14px; } .box-head .s { font-size: 26px; white-space: nowrap; } }
+@media (max-width: 560px) {
+  .sc-t { table-layout: auto; } .sc-t th, .sc-t td { padding: 5px 4px; font-size: 13px; } .sc-t th { white-space: normal; font-size: 11.5px; }
+  .sc-w table { font-size: 12.5px; } .sc-w th, .sc-w td { padding: 7px 4px; white-space: normal; } .sc-w th { font-size: 11px; }
+  .sc-w td.num > small { display: block; font-size: 10px; white-space: nowrap; }
+}

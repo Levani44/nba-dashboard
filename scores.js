@@ -143,16 +143,16 @@ async function openScore(id) {
       <div class="t"><img src="${esc(h.logo_url)}" alt=""><div>${esc(h.abbreviation)}</div></div></div>
     <p class="sub" style="text-align:center">${geTip(g.game_date)} · ${fin ? `დასრულდა${otTag(g.periods_played)}, ჩვენი პროგნოზი იყო ${num(g.our_away_pts, 0)} – ${num(g.our_home_pts, 0)}` : "ჩვენი სავარაუდო ანგარიში"}</p>
     <p>${fin ? "მატჩამდე ასე ვფიქრობდით: " : ""}${scSay(g, d)} ${g.home_win_prob != null ? `${esc(scShort(h))}-ის მოგების შანსი ჩვენი გათვლით ${pct(g.home_win_prob, 0)}-ია.` : ""}</p>
-    <h3>მთელი მატჩი</h3><div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>
+    <h3>მთელი მატჩი</h3><div class="table-wrap sc-w"><table><thead><tr>${head}</tr></thead><tbody>
       ${tr(`${esc(a.abbreviation)} ქულები`, scPts(g.our_away_pts), (b) => (b === "DraftKings" && !ln(b, "full", "away", "total") ? num(g.dk_away_pts) : tot(ln(b, "full", "away", "total"))), g.final_away)}
       ${tr(`${esc(h.abbreviation)} ქულები`, scPts(g.our_home_pts), (b) => (b === "DraftKings" && !ln(b, "full", "home", "total") ? num(g.dk_home_pts) : tot(ln(b, "full", "home", "total"))), g.final_home)}
       ${tr("ტოტალი", scPts(g.our_total), (b) => cell(b, "total"), g.final_home + g.final_away)}
       ${tr("ვინ რამდენით იგებს (ფორა)", scMargin(g, d, g.our_margin), (b) => cell(b, "spread"), scMargin(g, d, g.final_home - g.final_away))}
       ${tr(`მოგება: ${esc(a.abbreviation)} / ${esc(h.abbreviation)}`, g.home_win_prob == null ? "–" : `${pct(1 - g.home_win_prob, 0)} / ${pct(g.home_win_prob, 0)}`, (b) => cell(b, "ml"), esc((g.final_home > g.final_away ? h : a).abbreviation))}
     </tbody></table></div>
-    <h3>მეოთხედები და ნახევრები <small class="muted" style="font-weight:400">ორივე გუნდის ჯამი</small></h3><div class="table-wrap"><table><thead><tr>${head}</tr></thead><tbody>
+    <h3>მეოთხედები და ნახევრები <small class="muted" style="font-weight:400">ორივე გუნდის ჯამი</small></h3><div class="table-wrap sc-w"><table><thead><tr>${head}</tr></thead><tbody>
       ${SC_PER.map(([p, l]) => tr(p[0] === "h" ? `<b>${l}</b>` : l, scPts(ourP(p)), (b) => tot(ln(b, p, "game", "total")), realP(p))).join("")}</tbody></table></div>
-    <h3>თითო გუნდი მეოთხედებში</h3><div class="table-wrap"><table><thead><tr><th></th><th class="num">${esc(a.abbreviation)}: ჩვენ</th><th class="num">DraftKings</th>${fin ? `<th class="num">შედეგი</th>` : ""}<th class="num">${esc(h.abbreviation)}: ჩვენ</th><th class="num">DraftKings</th>${fin ? `<th class="num">შედეგი</th>` : ""}</tr></thead><tbody>
+    <h3>თითო გუნდი მეოთხედებში</h3><div class="table-wrap sc-w"><table><thead><tr><th></th><th class="num">${esc(a.abbreviation)}: ჩვენ</th><th class="num">DraftKings</th>${fin ? `<th class="num">შედეგი</th>` : ""}<th class="num">${esc(h.abbreviation)}: ჩვენ</th><th class="num">DraftKings</th>${fin ? `<th class="num">შედეგი</th>` : ""}</tr></thead><tbody>
       ${SC_PER.map(([p, l]) => `<tr><td>${p[0] === "h" ? `<b>${l}</b>` : l}</td>${["away", "home"].map((s) => `<td class="num sc-our">${scPts(ourP(p, s))}</td><td class="num">${tot(ln("DraftKings", p, s, "total"))}</td>${fin ? `<td class="num"><b>${realP(p, s) ?? "–"}</b></td>` : ""}`).join("")}</tr>`).join("")}</tbody></table></div>
     ${outs ? `<h3>სავარაუდოდ აკლიათ</h3>${outs}<p class="muted sc-p">ეს ინფორმაციისთვისაა. შევამოწმეთ და არმყოფი მოთამაშეების გამოკლებამ ჩვენი რიცხვი უფრო ზუსტი ვერ გახადა, ამიტომ გათვლას არ ცვლის.</p>` : ""}
     ${bets.length ? `<h3>სატესტო ფსონები ამ მატჩზე</h3>${bets.map(([t, b]) => `<p class="sc-p">${t} ${b.result ? pill(...(b.result === "void" ? ["გაუქმდა", "mute"] : RES[b.result])) : pill("ღიაა", "info")}</p>`).join("")}` : ""}
