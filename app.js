@@ -823,6 +823,7 @@ function heroBox(c) {
   const prob = r.prob ?? b.prob, conf = CONF[c.confidence];
   const tiles = [
     prob != null ? [pct(prob, 0), "ტვინის შანსი", prob >= 0.6 ? "good" : prob < 0.5 ? "bad" : ""] : null,
+    r.similar?.n ? [`${r.similar.won} <small>/ ${r.similar.n}</small>`, `გამართლდა, როცა შანსი იყო ${esc(r.similar.band)}`, ""] : null,
     c.expected != null ? [`${num(c.expected)}${c.line != null ? ` <small>/ ${num(c.line)}</small>` : ""}`, "მოლოდინი / ხაზი", ""] : null,
     conf ? [conf, "საიმედოობა", c.confidence === "high" ? "good" : c.confidence === "low" ? "warn" : ""] : null,
     r.logic ? [esc(LOGIC_KA[r.logic] || r.logic), "მთავარი ლოგიკა", "", true] : null,
@@ -1087,10 +1088,22 @@ function watchFull(t) {
     <div class="actions">${t.active && t.auto_status !== "finished" ? bellBtn(t, t.alert_id) + `<button class="chip sm deepbtn" data-deep="${t.id}" ${t.deepPending ? "disabled" : ""} title="სრული კვლევა: მეტოქის სტილი, ვინ დაიცავს, სასტარტოები, სცენარები. ~120-150k ტოკენი">${t.deepPending ? "⏳ ღრმა ანალიზი რიგშია" : "🔬 ღრმა ანალიზი"}</button>` : ""}
       <button class="chip sm" data-track="${t.alert_id}" data-on="${t.active ? 1 : 0}">${t.active ? "✕ შეწყვეტა" : "↩ განახლება"}</button></div></div>`;
 }
-/* signals the brain picked and analysed on its own (agents/watch_brain.py scout) */
+/* signals the brain picked and analysed on its own (agents/watch_brain.py scout). route = which of the three free searches
+   over all lines found him, late = a search after somebody dropped out in the night (agents/scout_pool.py, 26.12) */
+const ROUTE = { form: ["📈", "ფორმა", "ბოლო 3 მატჩში თავის საშუალოს შორდება"], situation: ["🔀", "სიტუაცია", "მის გარშემო რაღაც შეიცვალა"],
+  number: ["🔢", "ჩვენი რიცხვი", "ჩვენი გათვლა, სეზონის საშუალო და ბოლო 5 მატჩი ხაზის ერთ მხარესაა"], late: ["🌙", "ღამის სიახლე", "23:00-ის შემდეგ თანაგუნდელი გამოაკლდა"] };
+const routeTag = (w) => (ROUTE[w?.route] ? ` · <span title="${esc(ROUTE[w.route][2])}">${ROUTE[w.route][0]} ${ROUTE[w.route][1]}</span>` : "");
+function routeBox(w) {
+  const t = ROUTE[w?.route];
+  if (!t) return "";
+  return `<div class="gbox"><div class="fbh">${t[0]} როგორ იპოვა: ${t[1]}</div><p>${esc(t[2])}.${w.reason ? ` ${esc(w.reason)}` : ""}</p>${
+    w.situations?.length ? `<p class="muted">რა ხდება მის გარშემო: ${esc(w.situations.join("; "))}.</p>` : ""}${
+    w.minutes_gain ? `<p class="muted">ამის გამო მის წუთებს დაახლოებით ${esc(num(w.minutes_gain))}-ით მეტს ველით.</p>` : ""}${
+    w.boss === "opus" ? `<p class="muted">ღამის ორი საუკეთესოდან ერთ-ერთია, ამიტომ საბოლოო გადაწყვეტილება Opus-მა მიიღო.</p>` : ""}</div>`;
+}
 function proposalFull(x) {
   const r = x.result || {}, k = `p${x.alert_id}_${x.proposal_date}`;
-  const why = x.why_picked ? `<p class="muted">რატომ აირჩია: ფორმა ხაზს ${esc(x.why_picked.gap_pct)}%-ით შორდება${x.why_picked.minutes_change_pct >= 10 ? `, წუთები ${esc(x.why_picked.minutes_change_pct)}%-ით შეიცვალა` : ""}${x.why_picked.model_edge_pct != null ? `, მოდელის შანსი ბუკმეკერისას ${x.why_picked.model_edge_pct > 0 ? "+" : ""}${esc(x.why_picked.model_edge_pct)}%-ით სცდება` : ""}</p>` : "";
+  const why = x.why_picked && !x.why_picked.route ? `<p class="muted">რატომ აირჩია: ფორმა ხაზს ${esc(x.why_picked.gap_pct)}%-ით შორდება${x.why_picked.minutes_change_pct >= 10 ? `, წუთები ${esc(x.why_picked.minutes_change_pct)}%-ით შეიცვალა` : ""}${x.why_picked.model_edge_pct != null ? `, მოდელის შანსი ბუკმეკერისას ${x.why_picked.model_edge_pct > 0 ? "+" : ""}${esc(x.why_picked.model_edge_pct)}%-ით სცდება` : ""}</p>` : "";
   const body = `<div class="brain">${why}
       ${r.outlook_note ? `<p class="muted">${esc(r.outlook_note)}</p>` : ""}
       ${r.cause ? `<p><span class="muted">რატომ:</span> ${esc(r.cause)}</p>` : ""}
@@ -1102,11 +1115,12 @@ function proposalFull(x) {
       ${brainBet(r, true)}
       <small class="muted">${x.usage ? `${fmtTok(x.usage.total)} ტოკენი` : ""}</small></div>`;
   return `<div class="alert watch wc wfull"><div class="top"><div class="who">${x.headshot ? `<img class="avatar" src="${esc(x.headshot)}" alt="" loading="lazy">` : ""}
-      <div><b class="click" data-player="${esc(x.player_id)}" style="cursor:pointer">${esc(x.name)}</b><small><b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}</small></div></div></div>
+      <div><b class="click" data-player="${esc(x.player_id)}" style="cursor:pointer">${esc(x.name)}</b><small><b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}${routeTag(x.why_picked)}</small></div></div></div>
     <div class="ptop"><p class="muted">იტვირთება…</p></div>
     ${heroBox({ outlook: x.outlook, line: x.line, bet: r.bet, grade: x.grade, actual: x.actual, actual_minutes: x.actual_minutes,
       expected: x.expected, confidence: x.confidence, date: x.next_game_date || x.proposal_date, player: x.player_id, stat: x.stat, r })}
     ${stageBox(r)}${tgLog(x)}
+    ${routeBox(x.why_picked)}
     ${whyBox(r)}
     ${GAMEBOX_SLOT + chancesBox(r, x.outlook)}
     ${whyChain(r)}${lineBox(r, x.stat)}
@@ -1300,7 +1314,7 @@ function watchMini(t) {
 function proposalMini(x) {
   const r = x.result || {};
   return miniCard({ key: `p${x.alert_id}_${x.proposal_date}`, headshot: x.headshot, name: x.name,
-    sub: `<b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}`,
+    sub: `<b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}${routeTag(x.why_picked)}`,
     pick: `${pickPill(x.outlook, x.line, r.bet)}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + factTxt(x.actual, x.actual_minutes), GRADE[x.grade][1])}` : ""}${x.expected != null ? `<span>მოლოდინი <b>${num(x.expected)}</b></span>` : ""}`,
     stage: GRADE[x.grade] ? "" : stageBox(r, true),
     hl: r.headline,
