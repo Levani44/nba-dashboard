@@ -15,6 +15,10 @@ const SB_GROUPS = [["total", "ტოტალი"], ["spread", "ფორა"], 
 const SB_BANDS = [[0.5, "50–55%"], [0.55, "55–60%"], [0.6, "60–65%"], [0.65, "65% და მეტი"]];
 const SB_MIN = 40;        // games needed before a chance is stated
 const SB_FRESH_H = 6;     // an older quote is shown but never chosen: the price has probably moved
+/* Checked chance (2026-12-28, shown beside the unchanged one): the stated chance grows with the distance between our number and the line. How much of
+   that distance really pays is measured on our own finished bets of EARLIER nights: k = 1 means "all of it", 0 = "nothing".
+   k is the value that explains won / lost best, starting from 1 (SB_K_PRIOR). Tested walk-forward on 2311 past bets. */
+const SB_KS = Array.from({ length: 31 }, (_, i) => i / 20), SB_K_PRIOR = 0.7, SB_K_MIN = 150;
 const sbNum = (v) => (v == null || v === "" || isNaN(v) ? null : Number(v));
 const sbDec = (o) => { const s = String(o ?? "").trim().toUpperCase(), v = /^EV(EN)?$/.test(s) ? 100 : sbNum(s); return v == null ? null : Math.abs(v) < 100 ? v : v > 0 ? 1 + v / 100 : 1 + 100 / -v; };
 function sbPhi(z) {   // normal distribution function (Abramowitz-Stegun 7.1.26)
@@ -37,14 +41,14 @@ function sbChance(our, thr, sd) {
   return { over: over / (over + under), under: under / (over + under) };
 }
 /* one bet: q = {book, line, oa, ob, at}; for spreads the line is the home line, so the margin to beat is -line */
-function sbBet(g, k, q, sd) {
+function sbBet(g, k, q, sd, kk = null) {
   const our = sbOur(g, k), thr = k[3] === "spread" ? -q.line : q.line;
   if (our == null || q.line == null || our === thr) return null;
   const over = our > thr, odds = over ? q.oa : q.ob;
   if (!(odds > 1)) return null;
-  const c = sd ? sbChance(our, thr, sd) : null, p = c ? (over ? c.over : c.under) : null, real = sbReal(g, k);
+  const c = sd ? sbChance(our, thr, sd) : null, p = c ? (over ? c.over : c.under) : null, z = sd ? Math.abs(our - thr) / sd : null, cc = sd && kk != null ? sbChance(thr + kk * (our - thr), thr, sd) : null, real = sbReal(g, k);
   const res = real == null ? null : real === thr ? "push" : (real > thr) === over ? "won" : "lost";
-  return { g, key: k[0], group: k[1], period: k[2], who: k[3], book: q.book, line: q.line, at: q.at, over, our, real, odds, p, ev: p == null ? null : p * odds - 1,
+  return { g, key: k[0], group: k[1], period: k[2], who: k[3], book: q.book, line: q.line, at: q.at, over, our, real, odds, p, z, pc: cc ? (over ? cc.over : cc.under) : null, ev: p == null ? null : p * odds - 1,
     result: res, profit: res === "won" ? odds - 1 : res === "lost" ? -1 : 0 };
 }
 /* all quotes of one game per kind of bet */
@@ -82,25 +86,28 @@ function sbBuild(preds, lines, spreads, now = Date.now()) {
   for (const l of lines) (L[l.game_id] ||= []).push(l);
   for (const s of spreads) (S[s.game_id] ||= []).push(s);
   const day = (g) => new Date(new Date(g.game_date) - 10 * 36e5).toISOString().slice(0, 10);   // one US game night
-  const sum = {}, games = {}, wait = [];
-  const flush = (d) => { while (wait.length && wait[0].d < d) { const x = wait.shift(), s = (sum[x.gr] ||= { n: 0, q: 0 }); s.n++; s.q += x.e * x.e; } };
+  const sum = {}, games = {}, wait = [], seen = [], ll = SB_KS.map((k) => -(((k - 1) / SB_K_PRIOR) ** 2) / 2); let nk = 0;
+  const flush = (d) => { while (wait.length && wait[0].d < d) { const x = wait.shift(), s = (sum[x.gr] ||= { n: 0, q: 0 }); s.n++; s.q += x.e * x.e; }
+    while (seen.length && seen[0].d < d) { const b = seen.shift(); nk++; SB_KS.forEach((k, i) => { const p = sbPhi(k * b.z); ll[i] += Math.log(b.won ? p : 1 - p); }); } };
+  const kNow = () => (nk < SB_K_MIN ? null : SB_KS[ll.indexOf(Math.max(...ll))]);
   for (const g of [...preds].sort((a, b) => a.game_date.localeCompare(b.game_date) || a.game_id.localeCompare(b.game_id))) {
     const d = day(g); flush(d);
-    const quotes = sbQuotes(g, L[g.game_id], S[g.game_id]), all = [], dk = [], best = [], fin = g.final_home != null;
+    const kk = kNow(), quotes = sbQuotes(g, L[g.game_id], S[g.game_id]), all = [], dk = [], best = [], fin = g.final_home != null;
     for (const k of SB_KINDS) {
       const s = sum[k[1]], sd = s && s.n >= SB_MIN ? Math.sqrt(s.q / s.n) : null;
-      const bs = (quotes[k[0]] || []).map((q) => sbBet(g, k, q, sd)).filter(Boolean);
+      const bs = (quotes[k[0]] || []).map((q) => sbBet(g, k, q, sd, kk)).filter(Boolean);
       all.push(...bs); dk.push(...bs.filter((b) => b.book === "DraftKings"));
       const live = bs.filter((b) => b.book === "DraftKings" || (b.at && now - new Date(b.at) <= SB_FRESH_H * 36e5));
       if (live.length) best.push(live.reduce((a, b) => ((b.ev ?? -9) > (a.ev ?? -9) + 1e-9 ? b : a)));
       const o = sbOur(g, k), r = sbReal(g, k); if (fin && o != null && r != null) wait.push({ d, gr: k[1], e: r - o });
     }
+    if (fin) for (const b of dk) if (b.z != null && b.result !== "push") seen.push({ d, z: b.z, won: b.result === "won" });
     const win = sbWin(g); if (win) { all.push(win); dk.push(win); best.push(win); }
     games[g.game_id] = { g, all, dk, best: fin ? dk : best, top: sbTop(fin ? dk : best) };
   }
   const done = Object.values(games).filter((x) => x.g.final_home != null);
   const bands = SB_BANDS.map(([, label], i) => ({ label, ...sbSum(done.flatMap((x) => x.dk.filter((b) => b.p != null && b.key !== "win" && sbBand(b.p) === i))) }));
-  return { games, done, bands };
+  return { games, done, bands, k: kNow() };
 }
 /* the record table for one part of the games */
 function sbRecord(sb, keep) {
