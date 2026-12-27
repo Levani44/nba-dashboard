@@ -60,6 +60,8 @@ function scBetName(d, b) {
   return `${pre}${b.who === "game" ? "ტოტალი" : `${ab(b.who === "home")} ქულები`} <b>${side} ${num(b.line)}</b>`;
 }
 const scCame = (d, b) => { const x = b.p == null || b.key === "win" ? null : d.bets.bands[sbBand(b.p)]; return x?.n ? x : null; };
+/* the checked chance is the main number, the one straight from our score stands small beside it */
+const scChance = (b) => (b.pc == null ? pct(b.p, 0) : `${pct(b.pc, 0)}<br><small class="muted">ჩვენი რიცხვით ${pct(b.p, 0)}</small>`);
 const scResPill = (b) => (b.result ? pill(...RES[b.result]) : "");
 /* our number does not subtract missing players: say so when a team misses three or more who normally play 15+ minutes */
 function scMissing(g, d) {
@@ -71,7 +73,7 @@ function scCardBets(g, d) {
   if (!bs.length) return `<div class="sc-bet"><b>🎯 ფსონი ჩვენი ვარაუდით</b><p class="muted sc-out">გამოჩნდება, როცა ბუკმეიკერი ხაზს დადებს.</p></div>`;
   const list = [...new Set([top, bs.find((b) => b.key === "total"), bs.find((b) => b.key === "spread")].filter(Boolean))], c = top && scCame(d, top);
   return `<div class="sc-bet"><b>🎯 ფსონი ჩვენი ვარაუდით</b><table class="sc-t"><thead><tr><th>ფსონი</th><th class="num">კოეფიციენტი</th><th class="num">ჩვენი შანსი</th></tr></thead><tbody>
-    ${list.map((b) => `<tr class="${b === top ? "sc-top1" : ""}"><td>${scBetName(d, b)}</td><td class="num"><b>${num(b.odds, 2)}</b><br><small class="muted">${esc(b.book)}</small></td><td class="num sc-our">${pct(b.p, 0)}</td></tr>`).join("")}</tbody></table>
+    ${list.map((b) => `<tr class="${b === top ? "sc-top1" : ""}"><td>${scBetName(d, b)}</td><td class="num"><b>${num(b.odds, 2)}</b><br><small class="muted">${esc(b.book)}</small></td><td class="num sc-our">${scChance(b)}</td></tr>`).join("")}</tbody></table>
     ${c ? `<p class="muted sc-out">პირველი ფსონი ამ მატჩზე ჩვენი ყველაზე მაღალი შანსია. აქამდე, როცა ${c.label.replace(" და მეტი", " ან მეტი")} შანსს ვწერდით, ფსონების ${pct(c.pct, 0)} დაჯდა.</p>` : ""}${scMissing(g, d)}</div>`;
 }
 function scRecordHtml(d) {
@@ -83,7 +85,7 @@ function scRecordHtml(d) {
     ${r.games ? `<div class="table-wrap sc-w mt"><table>${head("ფსონის სახე")}<tbody>${r.top.n ? tr("<b>თითო მატჩზე ერთი, ყველაზე მაღალი შანსით</b>", r.top, "sc-top1") : ""}${r.rows.filter((x) => x.n).map((x) => tr(x.label, x)).join("")}</tbody></table></div>
     <p class="muted sc-p">${r.games} მატჩი. დაახლოებით 1.90 კოეფიციენტზე ნულზე დასარჩენად ფსონების 53% უნდა დაჯდეს. გამარჯვებულზე კოეფიციენტი უფრო დაბალია, ამიტომ იქ მეტი უნდა დაჯდეს. ${scPart === "new" ? "ახალი თამაშები ჯერ ცოტაა, ამიტომ დასკვნისთვის ადრეა." : "წარსული თამაშები უკან დაბრუნებით არის დათვლილი, თუმცა თითოეულზე მხოლოდ მატჩამდე ცნობილი მონაცემებია გამოყენებული. ერთი სახის ფსონი კარგად შეიძლება შემთხვევითაც გამოჩნდეს, რადგან ბევრი სახე ერთად შევამოწმეთ. ნამდვილი შემოწმება ახალი თამაშებია."}</p>` : `<div class="empty">აქ ჯერ დასრულებული თამაში არ არის.</div>`}
     <div class="grid sc-two mt"><div><h3>მართლდება თუ არა ჩვენი შანსი</h3><div class="table-wrap sc-w"><table>${head("რა შანსს ვწერდით")}<tbody>${d.bets.bands.map((x) => tr(x.label, x)).join("")}</tbody></table></div>
-      <p class="muted sc-p">ყველა დასრულებული მატჩი, გამარჯვებულზე ფსონების გარდა. შანსს ვითვლით იმით, რამდენით ვცდებოდით მანამდე ჩატარებულ მატჩებზე, ამიტომ სეზონის პირველ მატჩებზე შანსი არ წერია.</p></div>
+      <p class="muted sc-p">ყველა დასრულებული მატჩი, გამარჯვებულზე ფსონების გარდა. შანსს ვითვლით იმით, რამდენით ვცდებოდით მანამდე ჩატარებულ მატჩებზე, ამიტომ სეზონის პირველ მატჩებზე შანსი არ წერია. ეს ცხრილი აჩვენებს შანსს გასწორებამდე. ბარათებზე მთავარი რიცხვი უკვე გასწორებულია: ყოველ ღამე ვითვლით, ჩვენი რიცხვის ხაზიდან დაშორება რამდენად ხშირად იგებდა აქამდე, და შანსს ამის მიხედვით ვწერთ.</p></div>
       <div><h3>ახალი თამაშები სხვადასხვა ბუკმეიკერთან</h3>${nw.books.length ? `<div class="table-wrap sc-w"><table>${head("ბუკმეიკერი")}<tbody>${nw.books.map((x) => tr(`${esc(x.book)}${x.spreadOnly ? ` <small class="muted">მხოლოდ ფორა</small>` : ""}`, x)).join("")}</tbody></table></div>
       <p class="muted sc-p">თითო ბუკმეიკერთან ვიღებთ მის საკუთარ ხაზს. Pinnacle და bet365 OddsPapi-დან მოდის, FanDuel, BetMGM და დანარჩენები კი The Odds API-დან. მათი ხაზები 26 დეკემბრამდე მატჩებზე არ გვაქვს.</p>` : `<div class="empty">ჯერ არ არის</div>`}</div></div></div>`;
 }
@@ -98,7 +100,7 @@ function scGameBets(g, d) {
   const rows = [...bs].sort((a, b) => (b === x.top) - (a === x.top) || SB_GROUPS.findIndex(([k]) => k === a.group) - SB_GROUPS.findIndex(([k]) => k === b.group));
   const sp = fin ? [] : x.all.filter((b) => b.key === "spread" && !["DraftKings", "Pinnacle", "bet365"].includes(b.book));
   return `<h3>🎯 ფსონები ჩვენი ვარაუდით</h3><div class="table-wrap sc-w"><table><thead><tr><th>ფსონი</th><th class="num">ბუკმეიკერი</th><th class="num">კოეფ.</th><th class="num">ჩვენი შანსი</th><th class="num">${fin ? "შედეგი" : "ასეთი შანსი აქამდე დაჯდა"}</th></tr></thead><tbody>
-    ${rows.map((b) => { const c = scCame(d, b); return `<tr class="${b === x.top ? "sc-top1" : ""}"><td>${scBetName(d, b)}</td><td class="num">${esc(b.book)}${!fin && b.at ? ` <small class="muted">${geTip(b.at)}</small>` : ""}</td><td class="num"><b>${num(b.odds, 2)}</b></td><td class="num sc-our">${pct(b.p, 0)}</td><td class="num">${fin ? scResPill(b) : c ? pct(c.pct, 0) : "–"}</td></tr>`; }).join("")}</tbody></table></div>
+    ${rows.map((b) => { const c = scCame(d, b); return `<tr class="${b === x.top ? "sc-top1" : ""}"><td>${scBetName(d, b)}</td><td class="num">${esc(b.book)}${!fin && b.at ? ` <small class="muted">${geTip(b.at)}</small>` : ""}</td><td class="num"><b>${num(b.odds, 2)}</b></td><td class="num sc-our">${scChance(b)}</td><td class="num">${fin ? scResPill(b) : c ? pct(c.pct, 0) : "–"}</td></tr>`; }).join("")}</tbody></table></div>
     <p class="muted sc-p">${x.top ? "პირველ სტრიქონში ამ მატჩის ყველაზე მაღალი შანსია. " : ""}${fin ? "აქ ყველა ფსონი DraftKings-ის ბოლო ხაზით არის." : `ვირჩევთ ბუკმეიკერს, რომელთანაც ჩვენი რიცხვით ყველაზე კარგი ხაზი და კოეფიციენტია. ${SB_FRESH_H} საათზე ძველ ფასს არ ვირჩევთ. დრო აჩვენებს, როდის ავიღეთ ფასი, ამიტომ დადებამდე გადაამოწმე.`}</p>${scMissing(g, d)}
     ${sp.length ? `<p class="muted sc-p">ფორა სხვა ბუკმეიკერებთან (The Odds API, ${geTip(sp[0].at)}): ${sp.map((b) => `${esc(b.book)} <b>${esc(scTeam(d, b.over ? g.home_team_id : g.away_team_id).abbreviation)} ${sgn(b.over ? b.line : -b.line)}</b> ${num(b.odds, 2)}`).join(", ")}.</p>` : ""}`;
 }
