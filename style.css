@@ -427,6 +427,7 @@ tr.grow.g0 td { color: var(--good); }
 .sc-bet { margin-top: 10px; padding: 9px 10px; border: 1px solid var(--accent); border-radius: 10px; }
 .sc-bet .sc-t { margin-top: 4px; } .sc-bet .sc-t td { vertical-align: top; } .sc-bet td.num { white-space: nowrap; }
 .sc-line { margin: 0 0 16px; padding: 10px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel); font-size: 14px; }
+.sc-bet .sc-t td:first-child { white-space: normal; }
 .sc-top1 td { background: var(--panel-2); }
 .sc-two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); }
 .sc-p { font-size: 13px; margin: 8px 0 0; }
