@@ -441,16 +441,17 @@ async function betInfo(bets) {
 /* 🎯 #/bets (bets.js): the brain's bets, the bets on teams, and the open bets of the rule-based strategies and CourtIQ */
 async function betsPage() {
   const [gs, t, p] = await Promise.all([games(), teams(), players()]);   // first: they fill the tip-off index
-  const [bets, spreads, totals, auto, ciq] = await Promise.all([brainBetLog(),
+  const [bets, spreads, totals, auto, ciq, parlays] = await Promise.all([brainBetLog(),
     sb("game_paper_bets", { select: "*", mode: "eq.live", order: "game_date.asc" }).catch(() => []),
     sb("game_total_bets", { select: "*", mode: "eq.live", order: "game_date.asc" }).catch(() => []),
     sb("paper_bets", { select: "id,strategy,game_id,game_date,player_id,player_name,team_id,stat,side,line,odds", mode: "eq.live", placed: "eq.true", result: "is.null",
       strategy: "not.in.(control,brain,brain_lean,brain_early,brain_doubt,brain_t_analysis,brain_t_20min,brain_t_change)", order: "game_date.asc" }).catch(() => []),
-    apiCourtiq().then((d) => d.picks.filter((r) => !r.result)).catch(() => [])]);
+    apiCourtiq().then((d) => d.picks.filter((r) => !r.result)).catch(() => []),
+    sb("parlay_bets", { select: "*", order: "game_date.desc" }).catch(() => null)]);
   await betInfo(bets.filter((b) => !b.result && b.game_date >= todayET()));
   const team = [...spreads, ...totals].filter((b) => b.result !== "void").map((b) => ({ ...b, et_date: etDate(b.game_date) }));
   const named = (b) => ({ ...b, name: p[b.player_id]?.full_name || b.player_name, team: b.ciq ? b.team : t[b.team_id || p[b.player_id]?.team_id]?.abbreviation || "" });
-  return { today: todayET(), bets, team, teams: t, games: byId(gs), auto: [...auto, ...ciq.map((r) => ({ ...r, ciq: true, stat: CIQ_TO_STAT[r.stat] || r.stat }))].map(named) };
+  return { today: todayET(), bets, parlays, team, teams: t, games: byId(gs), auto: [...auto, ...ciq.map((r) => ({ ...r, ciq: true, stat: CIQ_TO_STAT[r.stat] || r.stat }))].map(named) };
 }
 /* the analysis behind one bet, made for that bet's game: { t } = a marked signal's card, { x } = a proposal's card, null = none */
 async function betCard(b) {

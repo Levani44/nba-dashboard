@@ -38,6 +38,9 @@ function betSum(rows) {
     pending: rows.filter((r) => r.state === "pending").length, doubt: rows.filter((r) => r.state === "doubt").length, wait: rows.filter((r) => r.state === "wait").length, off: rows.filter((r) => r.state === "off").length,
     units: l.reduce((a, r) => a + Number(r.b.profit || 0), 0) };
 }
+/* pure: sure = the brain chose a side and nothing is left to find out; test = its arguments conflict, we bet anyway to check it
+   (strategies brain_doubt / brain_lean); wait = news awaited; off = cancelled (Levan 2026-12-29). How sure it is = details.confidence */
+const betKind = (r) => (["wait", "off"].includes(r.state) ? r.state : ["brain_doubt", "brain_lean"].includes(r.b.strategy) ? "test" : "sure");
 /* the brain's own chance, in three groups, so that weak picks stand apart (Levan 2026-12-28). Display only: it changes no bet.
    need = the chance at which these odds break even (1 / decimal odds) */
 const betP = (b) => { const p = b.details?.brain_prob ?? b.model_prob; return p == null ? null : Math.round(p * 100); };
@@ -73,12 +76,25 @@ function betDoubt(r, tm) {
   if (risks.length) out.push(["რისკები", risks]);
   return out;
 }
-if (typeof module !== "undefined") module.exports = { betNights, betSum, betP, betBand, betNeed, betWhy, betDoubt };
+/* pure: 🔗 combined bets (table parlay_bets, agents/parlays.py) per test and size: how many came in, units, the same picks bet one by one with the same money */
+function parlaySum(rows) {
+  const out = {};
+  for (const r of rows.filter((x) => x.result === "won" || x.result === "lost")) {
+    const o = (out[`${r.source}|${r.size}`] ||= { source: r.source, size: r.size, n: 0, won: 0, units: 0, single: 0 });
+    o.n++; o.won += r.result === "won"; o.units += Number(r.profit || 0);
+    o.single += r.legs.reduce((a, x) => a + (x.result === "won" ? x.odds - 1 : x.result === "lost" ? -1 : 0), 0) / r.legs.length;
+  }
+  return Object.values(out).sort((a, b) => a.source.localeCompare(b.source) || a.size - b.size);
+}
+if (typeof module !== "undefined") module.exports = { parlaySum, betNights, betSum, betP, betBand, betNeed, betWhy, betDoubt, betKind };
 
 const BET_STATE = { placed: ["✅ დადებულია", "good"], pending: ["🎯 არჩეულია", "info"], doubt: ["⚠️ საეჭვოა", "warn"], wait: ["⏳ ამბავს ველოდებით", "warn"], live: ["🏀 მატჩი დაიწყო", "info"], off: ["🚫 გაუქმდა", "mute"],
   won: ["✓ მოიგო", "good"], lost: ["✗ წააგო", "bad"], push: ["= ფრე", "mute"], void: ["არ ითამაშა", "mute"] };
 const BANDS = { hi: ["60% და მეტი", "good"], mid: ["55-59%", "info"], lo: ["55%-ზე ნაკლები", "warn"] };
 const BET_ORDER = ["placed", "pending", "doubt", "wait", "live", "won", "lost", "push", "void", "off"];
+const BET_KIND = { sure: ["✅ ტვინმა გადაწყვიტა", "მხარე აირჩია და გასარკვევი აღარაფერი აქვს"], test: ["🧪 მხოლოდ სატესტოდ ვდებთ", "რაღაც ბოლომდე არ გამოვიდა: ტვინის არგუმენტები ერთმანეთს ეწინააღმდეგება. მაინც ვდებთ, რომ შევამოწმოთ"],
+  wait: ["⏳ ამბავს ველოდებით", "ფსონი დაიდება თუ არა, ამ ამბავზეა დამოკიდებული"], off: ["🚫 გაუქმდა", "ჯამში არ ითვლება"] };
+const BET_CONF = { low: "დაბალი", medium: "საშუალო", high: "მაღალი" };
 const betRank = (st) => (["placed", "pending", "doubt", "wait"].includes(st) ? 0 : BET_ORDER.indexOf(st));   // upcoming bets are one list, highest chance first (Levan 2026-12-29)
 const BET_ST = { points: "ქულა", rebounds: "მოხსნა", assists: "პასი", fg3m: "სამქულიანი", blocks: "ბლოკი", steals: "მოპარვა", minutes: "წუთი" };
 const gel = (u) => `<span class="${sclass(u)}">${u > 0 ? "+" : ""}${(u * BET_GEL).toFixed(1)} ლარი</span>`;
@@ -95,9 +111,9 @@ function betRow(d, r, card) {   // card = the opened bet: there the break-even p
   return `<div class="bt-row click ${r.state}" data-bet="${esc(r.key)}" tabindex="0" role="button">
     <div class="bt-who">${b.headshot ? `<img class="avatar" src="${esc(b.headshot)}" alt="" loading="lazy">` : ""}<div><b>${esc(b.name)}</b>${betFull(d, b.team_id)}<small class="muted">${esc(gameWhen(b.game_date, { game: b.game_id }))} · ${betVs(d, b)}</small></div></div>
     <div class="bt-pick">${betPill(b)} <b>${esc(decOdds(b.odds))}</b>${hand ? `<small class="muted">🖐 ${hand}</small>` : ""}</div>
-    <div class="bt-src">${p != null ? `<span class="bt-p">${pill(p + "%", BANDS[betBand(b)][1])} <small>ტვინის აზრით მოვა</small></span>${need != null ? `<small class="muted">წაგებაში რომ არ დავრჩეთ, საჭიროა ${need}%</small>` : ""}` : ""}<small class="muted">${b.source === "signal" ? "👁 ჩემი სიგნალი" : "💡 ტვინის შეთავაზება"}${b.strategy === "brain_doubt" ? " · საეჭვო" : ""}</small></div>
+    <div class="bt-src">${p != null ? `<span class="bt-p">${pill(p + "%", BANDS[betBand(b)][1])} <small>ტვინის აზრით მოვა</small></span>${need != null ? `<small class="muted">წაგებაში რომ არ დავრჩეთ, საჭიროა ${need}%</small>` : ""}` : ""}<small class="muted">${b.source === "signal" ? "👁 ჩემი სიგნალი" : "💡 ტვინის შეთავაზება"}</small>${BET_CONF[b.details?.confidence] ? `<small class="muted">ტვინის დარწმუნება: ${BET_CONF[b.details.confidence]}</small>` : ""}</div>
     <div class="bt-st">${pill(s[0], s[1])}${dq && !card ? `<small class="bt-ask">რატომ?</small><div class="bt-tip">${dq}</div>` : ""}${b.actual != null ? `<small>გამოვიდა <b>${num(b.actual, 0)}</b> <span class="minl">${num(b.actual_minutes, 0)}min</span></small>` : r.why && !dq ? `<small class="muted">${esc(r.why)}</small>` : ""}</div>
-    <span class="bt-go">›</span>${card && dq ? `<div class="bt-why bt-dw">${dq}</div>` : ""}${card && p != null && need != null ? `<div class="bt-why">${esc(betWhy(p, need, Number(decOdds(b.odds))))}</div>` : ""}</div>`;
+    <span class="bt-go">›</span>${!card && b.details?.why && ["sure", "test", "wait"].includes(betKind(r)) && (!b.result || betKind(r) === "test") ? `<div class="bt-rs">${betKind(r) === "test" ? "🧪" : "💬"} ${esc(b.details.why)}</div>` : ""}${card && dq ? `<div class="bt-why bt-dw">${dq}</div>` : ""}${card && p != null && need != null ? `<div class="bt-why">${esc(betWhy(p, need, Number(decOdds(b.odds))))}</div>` : ""}</div>`;
 }
 /* bets on teams (three separate tests, agents/game_predict.py): counted apart, as in Telegram */
 function teamBetTxt(d, b) {
@@ -121,6 +137,23 @@ function autoBetsHtml(d) {
     <div class="table-wrap"><table><thead><tr><th>მოთამაშე</th><th>გუნდი</th><th>ფსონი</th><th class="num">კოეფ.</th><th>ვინ დებს</th><th>მატჩი</th></tr></thead><tbody>
     ${d.auto.map((b) => `<tr class="click" data-player="${esc(b.player_id)}"><td><b>${esc(b.name)}</b></td><td>${esc(b.team)}</td><td>${betPill(b)}</td><td class="num">${esc(b.dec)}</td><td>${esc(b.label)}</td><td class="muted">${esc(b.when)}</td></tr>`).join("")}</tbody></table></div></div></details>`;
 }
+/* 🔗 2 and 3 strongest picks of a night in one bet (Levan 2026-12-29): a separate test, in no other total */
+const PARLAY_SRC = { brain: "🧠 ტვინის არჩევანი", number: "🔢 ჩვენი უფასო გათვლის არჩევანი" };
+function parlayHtml(d) {
+  if (!d.parlays) return "";
+  const dates = [...new Set(d.parlays.map((r) => r.game_date))].sort().reverse(), sums = parlaySum(d.parlays);
+  const LEG = { won: ["✓", "good"], lost: ["✗", "bad"], void: ["არ ითამაშა", "mute"], push: ["ფრე", "mute"] };
+  const leg = (x) => { const s = LEG[x.result];
+    return `<div class="bt-leg"><b>${esc(x.player_name)}</b> ${betFull(d, x.team_id)} ${betPill(x)} <b>${Number(x.odds).toFixed(2)}</b> <small class="muted">შანსი ${Math.round(x.prob * 100)}%</small> ${s ? pill(s[0], s[1]) : ""}${x.actual != null ? ` <small>გამოვიდა <b>${num(x.actual, 0)}</b> <span class="minl">${num(x.minutes, 0)}min</span></small>` : ""}</div>`; };
+  const one = (r) => { const s = r.result ? BET_STATE[r.result === "void" ? "void" : r.result] : ["⏳ შედეგს ველოდებით", "info"];
+    return `<div class="bt-par"><div class="bt-par-h"><b>${PARLAY_SRC[r.source] || esc(r.source)}: ${r.size} ფსონი ერთად</b> · კოეფიციენტი <b>${Number(r.odds).toFixed(2)}</b> · ყველა ერთად მოვა ${Math.round(r.prob * 100)}%-ით ${pill(s[0], s[1])} ${r.result === "won" || r.result === "lost" ? gel(Number(r.profit)) : `<small class="muted">${BET_GEL} ლარი მოგებისას ${(r.odds * BET_GEL).toFixed(1)} ლარი გახდება</small>`}</div>${r.legs.map(leg).join("")}</div>`; };
+  const night = (date) => `<h3 class="bt-h">${esc(fmtDay(date))}</h3>${d.parlays.filter((r) => r.game_date === date).sort((a, b) => a.source.localeCompare(b.source) || a.size - b.size).map(one).join("")}`;
+  return `<details class="fold card bt-night" open><summary><b>🔗 გადაბმული ფსონები</b> <small class="muted">ცალკე ტესტი, სხვა ჯამში არ ითვლება</small></summary><div class="fbody">
+    <p class="muted" style="margin:0 0 8px">ყოველ ღამე 2 და 3 ყველაზე ძლიერი არჩევანი ერთ ფსონად ერთიანდება. თითო ფსონი სხვადასხვა მატჩიდანაა და ყველა უნდა მოვიდეს. თითო გადაბმაზე ${BET_GEL} ლარს ვთვლით.</p>
+    ${sums.length ? `<div class="table-wrap"><table><thead><tr><th>ვინ ირჩევს</th><th class="num">ერთად</th><th class="num">მოვიდა</th><th class="num">შედეგი</th><th class="num">იგივე ფული ცალ-ცალკე</th></tr></thead><tbody>${sums.map((s) => `<tr><td>${PARLAY_SRC[s.source] || esc(s.source)}</td><td class="num">${s.size}</td><td class="num">${s.n}-დან ${s.won}</td><td class="num">${gel(s.units)}</td><td class="num">${gel(s.single)}</td></tr>`).join("")}</tbody></table></div><p class="muted" style="margin:8px 0 0">დასკვნისთვის დაახლოებით 30 ღამე გვჭირდება.</p>` : ""}
+    ${dates.length ? night(dates[0]) : `<p class="muted">პირველი გადაბმა ღამით, 00:35-ის შემდეგ გამოჩნდება.</p>`}
+    ${dates.length > 1 ? `<details class="fold bt-sub"><summary>წინა ღამეები: ${dates.length - 1}</summary><div class="fbody">${dates.slice(1).map(night).join("")}</div></details>` : ""}</div></details>`;
+}
 const nightHead = (s) => [s.won + s.lost ? `<b>${s.won} მოგება, ${s.lost} წაგება</b>` : "", s.won + s.lost ? gel(s.units) : "", s.open ? `${s.open} ელოდება შედეგს` : "", s.voids ? `${s.voids} არ ითამაშა` : ""].filter(Boolean).join(" · ") || `<span class="muted">ფსონი არ იყო</span>`;
 
 /* which chances really win: the whole record, split by the chance the brain gave */
@@ -142,13 +175,14 @@ async function betsView() {
   nights.forEach((n) => n.rows.sort((a, b) => betRank(a.state) - betRank(b.state) || (betP(b.b) ?? 0) - (betP(a.b) ?? 0) || String(a.tip).localeCompare(String(b.tip)) || statRank(a.b.stat) - statRank(b.b.stat)));
   const isOpen = (n) => n.date >= today || n.rows.some((r) => r.state === "live" || r.state === "placed");
   const open = nights.filter(isOpen), past = nights.filter((n) => !isOpen(n) && n.rows.some(pass));
+  const kindRec = (k) => { const g = betSum(all.filter((r) => pass(r) && betKind(r) === k)); return `${g.won}–${g.lost}`; };
   const T = betSum(all.filter(pass)), O = betSum(open.flatMap((n) => n.rows).filter(pass)), dayTeam = (date) => d.team.filter((b) => b.et_date === date);
   const openDates = [...new Set([...open.map((n) => n.date), ...d.team.filter((b) => !b.result).map((b) => b.et_date)])].sort();
-  const group = (rows, st, title, note) => { const l = rows.filter((r) => st.includes(r.state)); return l.length ? `<h3 class="bt-h">${title} <small class="muted">${l.length}${note ? ` · ${note}` : ""}</small></h3>${l.map((r) => betRow(d, r)).join("")}` : ""; };
+  const group = (rows, kinds = Object.keys(BET_KIND)) => kinds.map((k) => { const l = rows.filter((r) => betKind(r) === k), g = betSum(l), t = BET_KIND[k];
+    return l.length ? `<h3 class="bt-h bt-k-${k}">${t[0]} <small class="muted">${l.length} · ${k !== "off" && g.won + g.lost ? `${g.won} მოგება, ${g.lost} წაგება · ${gel(g.units)}` : t[1]}</small></h3>${l.map((r) => betRow(d, r)).join("")}` : ""; }).join("");
   const openHtml = openDates.map((date) => { const rows = (open.find((n) => n.date === date)?.rows || []).filter(pass);
     return `<div class="card bt-night"><h2>${esc(fmtDay(date))}</h2>
-      ${rows.length ? group(rows, ["placed", "pending", "doubt", "wait"], "მომავალი ფსონები", "ზემოთ ის არის, რომლის მოსვლაც ტვინს ყველაზე მეტად სჯერა")
-        + group(rows, ["live"], "🏀 მატჩი დაიწყო", "შედეგს ველოდებით") + group(rows, ["won", "lost", "push", "void"], "დასრულებული") + group(rows, ["off"], "🚫 გაუქმდა", "ჯამში არ ითვლება") : !whole ? `<p class="muted">ამ ფილტრით ფსონი არ არის.</p>` : `<p class="muted">ტვინს არჩევანი ჯერ არ აქვს. მთავარი ანალიზი 23:00-ზე კეთდება.</p>`}
+      ${rows.length ? group(rows) : !whole ? `<p class="muted">ამ ფილტრით ფსონი არ არის.</p>` : `<p class="muted">ტვინს არჩევანი ჯერ არ აქვს. მთავარი ანალიზი 23:00-ზე კეთდება.</p>`}
       ${rows.some((r) => ["pending", "doubt"].includes(r.state)) ? `<p class="muted small bt-note">${rows.some((r) => r.state === "pending") ? "🎯 არჩეულია: მატჩამდე დაახლოებით 30 წუთით ადრე ბოლოჯერ შემოწმდება და დაიდება. " : ""}${rows.some((r) => r.state === "doubt") ? "⚠️ საეჭვოა: მიზეზი და რა შეცვლის ჩანს მაუსის მიტანაზე ან ფსონის გახსნაზე." : ""}</p>` : ""}
       ${teamBetsHtml(d, dayTeam(date))}</div>`; }).join("") || `<div class="card empty">ახლა ღია ფსონი არ არის. მთავარი ანალიზი 23:00-ზე კეთდება და ფსონები მერე გამოჩნდება.</div>`;
   const shown = btMore ? past : past.slice(0, 7);
@@ -157,13 +191,14 @@ async function betsView() {
       <div class="toolbar"><div class="chips">${[["all", "ყველა"], ["signal", "👁 ჩემი სიგნალები"], ["proposal", "💡 ტვინის შეთავაზებები"]].map(([k, l]) => `<button class="chip ${btSrc === k ? "on" : ""}" data-src="${k}">${l}</button>`).join("")}</div></div></div>
     <div class="chips bt-bands"><small class="muted">ტვინის აზრით მოვა:</small>${[["all", "ყველა"], ...Object.entries(BANDS).map(([k, v]) => [k, v[0]])].map(([k, l]) => `<button class="chip sm ${btBand === k ? "on" : ""}" data-band="${k}">${l}</button>`).join("")}</div>
     <div class="grid kpis">
-      <div class="card kpi"><div class="label">ღია ფსონები</div><div class="value">${O.open + O.pending + O.doubt + O.wait}</div><div class="hint">${[O.open ? `${O.open} დადებულია` : "", O.pending ? `${O.pending} არჩეულია` : "", O.doubt ? `${O.doubt} საეჭვოა` : "", O.wait ? `${O.wait} ამბავს ელოდება` : ""].filter(Boolean).join(" · ") || "ახალი არჩევანი 23:00-ზე იქნება"}</div></div>
-      <div class="card kpi"><div class="label">სულ მოგება–წაგება</div><div class="value">${T.won}–${T.lost}</div><div class="hint">${T.won + T.lost ? `${pct(T.won / (T.won + T.lost), 0)} მოგებული` : ""}</div></div>
+      <div class="card kpi"><div class="label">ღია ფსონები</div><div class="value">${O.open + O.pending + O.doubt + O.wait}</div><div class="hint">${[O.open ? `${O.open} დადებულია` : "", O.pending ? `${O.pending} გადაწყვეტილი` : "", O.doubt ? `${O.doubt} მხოლოდ სატესტოდ` : "", O.wait ? `${O.wait} ამბავს ელოდება` : ""].filter(Boolean).join(" · ") || "ახალი არჩევანი 23:00-ზე იქნება"}</div></div>
+      <div class="card kpi"><div class="label">სულ მოგება–წაგება</div><div class="value">${T.won}–${T.lost}</div><div class="hint">${T.won + T.lost ? `${pct(T.won / (T.won + T.lost), 0)} მოგებული<br>✅ გადაწყვეტილი ${kindRec("sure")} · 🧪 სატესტო ${kindRec("test")}` : ""}</div></div>
       <div class="card kpi"><div class="label">თითოზე ${BET_GEL} ლარი რომ დაგვედო</div><div class="value">${gel(T.units)}</div><div class="hint">რეალური ფული არ იდება</div></div></div>
     ${openHtml}
+    ${parlayHtml(d)}
     ${bandCard(all.filter((r) => btSrc === "all" || r.b.source === btSrc))}
     ${past.length ? `<h2 class="wgh">წინა ღამეები ${whole ? `<small class="muted">იგივე ჯამი, რაც Telegram-ის დილის შეტყობინებაშია</small>` : ""}</h2>${shown.map((n, i) => { const rows = n.rows.filter(pass), s = betSum(rows), k = "bt" + n.date;
-      return `<details class="fold card bt-night" data-k="${k}" ${wOpen.has(k) || (!i && !wOpen.has("bt-shut")) ? "open" : ""}><summary><b>${esc(fmtDay(n.date))}</b> ${nightHead(s)}</summary><div class="fbody">${rows.filter((r) => r.state !== "off").map((r) => betRow(d, r)).join("")}${group(rows, ["off"], "🚫 მატჩამდე გაუქმდა", "ჯამში არ ითვლება")}${teamBetsHtml(d, dayTeam(n.date))}</div></details>`; }).join("")}
+      return `<details class="fold card bt-night" data-k="${k}" ${wOpen.has(k) || (!i && !wOpen.has("bt-shut")) ? "open" : ""}><summary><b>${esc(fmtDay(n.date))}</b> ${nightHead(s)}</summary><div class="fbody">${group(rows)}${teamBetsHtml(d, dayTeam(n.date))}</div></details>`; }).join("")}
       ${past.length > shown.length ? `<button class="linkbtn more-btn" id="bt-more">ყველა ღამის ჩვენება (${past.length})</button>` : ""}` : ""}
     ${autoBetsHtml(d)}`;
   view.querySelectorAll("[data-src]").forEach((b) => (b.onclick = () => { btSrc = b.dataset.src; betsView(); }));
