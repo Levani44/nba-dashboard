@@ -1427,6 +1427,7 @@ const STRAT = {
   brain_t_20min: ["დროის ტესტი: 20 წუთით ადრე", "იგივე არჩევანი, დადებული მატჩამდე 20 წუთით ან ნაკლებით ადრე, იმ დროის გადაწყვეტილებით (26.12-დან)."],
   brain_t_change: ["დროის ტესტი: ცვლილებისთანავე", "როცა ახალი ამბავი ტვინის არჩევანს ცვლის, ფსონი ცვლილებისთანავე იდება ახალ არჩევანზე (26.12-დან)."],
   brain_lean: ["ტვინი: საცდელი", "როცა ტვინი ამბობს „არ ღირს“, მაინც იდება ფსონი იმ მხარეს, საითაც მისი მოლოდინი ხაზს სცდება (17.12-დან). ცალკე ითვლება, რომ ვნახოთ, „არ ღირს“ მართლა არ ღირს თუ არა."],
+  books_compare: ["ბუკმეკერების შედარება", "Pinnacle, Novig და ProphetX ერთად გვაჩვენებს, რა იქნებოდა სამართლიანი კოეფიციენტი. ფსონი იდება, როცა DraftKings, bet365 ან 1xBet იმავე ხაზზე ამაზე 5-12%-ით მეტს იხდის. დღეში ერთხელ, 02:30-ზე იდება (28.12-დან). მოთამაშის ფორმას და ტვინის აზრს არ ითვალისწინებს: ვამოწმებთ თვითონ იდეას."],
   control: ["საკონტროლო", "ყველა ქულის „ნაკლები“, მოდელის გარეშე. აჩვენებს, რამდენს აგებს ბრმა ფსონი (ბაზრის საკომისიო)."],
 };
 const SIDE_KA = { over: "მეტი", under: "ნაკლები" };
@@ -1450,7 +1451,7 @@ function stratStats(rows) {
 function plChart(by, names) {
   const days = [...new Set(Object.values(by).flat().filter((r) => r.placed && r.result && r.result !== "void").map((r) => r.game_date))].sort();
   if (days.length < 2) return "";
-  const colors = { reversion: "var(--accent)", momentum: "#f59e0b", value: "#8b5cf6", fibonacci: "#14b8a6", compensation: "#ef4444", compensation_inj: "#22c55e", brain: "#ec4899", brain_early: "#0ea5e9", brain_lean: "#f472b6", brain_doubt: "#a855f7", brain_t_analysis: "#64748b", brain_t_20min: "#0d9488", brain_t_change: "#d97706", control: "var(--muted)" };
+  const colors = { reversion: "var(--accent)", momentum: "#f59e0b", value: "#8b5cf6", fibonacci: "#14b8a6", compensation: "#ef4444", compensation_inj: "#22c55e", brain: "#ec4899", brain_early: "#0ea5e9", brain_lean: "#f472b6", brain_doubt: "#a855f7", brain_t_analysis: "#64748b", brain_t_20min: "#0d9488", brain_t_change: "#d97706", books_compare: "#2563eb", control: "var(--muted)" };
   const series = names.map((k) => { let c = 0; return [k, days.map((d) => (c += (by[k] || []).filter((r) => r.placed && r.game_date === d).reduce((a, r) => a + Number(r.profit || 0), 0)))]; });
   const all = series.flatMap(([, v]) => v).concat([0]), lo = Math.min(...all), hi = Math.max(...all), W = 640, H = 180, P = 28;
   const x = (i) => P + (i * (W - 2 * P)) / (days.length - 1), y = (v) => H - P - ((v - lo) / (hi - lo || 1)) * (H - 2 * P);
@@ -1463,7 +1464,7 @@ function plChart(by, names) {
     <text x="${P}" y="${H - 6}" font-size="11" fill="currentColor" opacity=".6">${esc(slateDM(days[0]))}</text><text x="${W - P}" y="${H - 6}" text-anchor="end" font-size="11" fill="currentColor" opacity=".6">${esc(slateDM(days.at(-1)))}</text>
   </svg><div class="chips">${names.map((k) => `<span class="muted" style="font-size:12px"><span style="display:inline-block;width:10px;height:3px;background:${colors[k]};vertical-align:middle"></span> ${esc(STRAT[k][0])}</span>`).join(" · ")}</div></div>`;
 }
-const betCell = (r) => `${esc(LINE_STAT_KA[r.stat] || r.stat)} <b>${SIDE_KA[r.side]} ${num(r.line)}</b> <small class="muted">${esc(decOdds(r.odds))}${r.details?.quotes ? ` · ${esc(bookName(r.details.book))}` : ""}</small>`;
+const betCell = (r) => `${esc(LINE_STAT_KA[r.stat] || r.stat)} <b>${SIDE_KA[r.side]} ${num(r.line)}</b> <small class="muted">${esc(decOdds(r.odds))}${r.details?.quotes || r.strategy === "books_compare" ? ` · ${esc(bookName(r.details?.book))}` : ""}</small>`;
 /* since 26.12 a strategy bet goes to the best of three books (agents/books.py); details.dk_bet = the same bet at DraftKings */
 const bookName = (b) => String(b || "DraftKings").replace(" (OP)", "");
 function booksBox(rows) {
