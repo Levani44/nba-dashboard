@@ -40,7 +40,15 @@ function betSum(rows) {
 const betP = (b) => { const p = b.details?.brain_prob ?? b.model_prob; return p == null ? null : Math.round(p * 100); };
 const betBand = (b) => { const p = betP(b); return p == null ? "" : p >= 60 ? "hi" : p >= 55 ? "mid" : "lo"; };
 const betNeed = (b) => (b.implied_prob == null ? null : Math.round(b.implied_prob * 100));
-if (typeof module !== "undefined") module.exports = { betNights, betSum, betP, betBand, betNeed };
+/* the two percents in plain words, with this bet's own numbers (Levan 2026-12-29: "what does it mean?") */
+function betWhy(p, need, dec) {
+  const sum = Math.round(p * dec * BET_GEL - 100 * BET_GEL), a = `ტვინი ფიქრობს, რომ ასეთი ფსონი 100-დან დაახლოებით ${p}-ჯერ მოვა. ეს ტვინის აზრია. `
+    + `მეორე რიცხვი კოეფიციენტიდან გამოდის: ${dec.toFixed(2)}-ზე 100-დან ${need}-ჯერ მაინც უნდა მოვიდეს, რომ ფული არ წავაგოთ. `;
+  return a + (p === need ? "აქ ორივე ერთნაირია, ანუ დაახლოებით ნულზე გავალთ."
+    : p < need ? `აქ ${p} ნაკლებია ${need}-ზე, ანუ კოეფიციენტი ცოტას იხდის: 100 ასეთ ფსონზე, თითოზე ${BET_GEL} ლარით, დაახლოებით ${-sum} ლარს წავაგებდით.`
+    : `აქ ${p} მეტია ${need}-ზე, ანუ კოეფიციენტი საკმარისს იხდის: 100 ასეთ ფსონზე, თითოზე ${BET_GEL} ლარით, დაახლოებით ${sum} ლარს მოვიგებდით, თუ ტვინი მართალია.`);
+}
+if (typeof module !== "undefined") module.exports = { betNights, betSum, betP, betBand, betNeed, betWhy };
 
 const BET_STATE = { placed: ["✅ დადებულია", "good"], pending: ["🎯 არჩეულია", "info"], doubt: ["⚠️ საეჭვოა", "warn"], live: ["🏀 მატჩი დაიწყო", "info"], off: ["🚫 გაუქმდა", "mute"],
   won: ["✓ მოიგო", "good"], lost: ["✗ წააგო", "bad"], push: ["= ფრე", "mute"], void: ["არ ითამაშა", "mute"] };
@@ -59,10 +67,16 @@ function betRow(d, r) {
   return `<div class="bt-row click ${r.state}" data-bet="${esc(r.key)}" tabindex="0" role="button">
     <div class="bt-who">${b.headshot ? `<img class="avatar" src="${esc(b.headshot)}" alt="" loading="lazy">` : ""}<div><b>${esc(b.name)}</b>${betFull(d, b.team_id)}<small class="muted">${esc(gameWhen(b.game_date, { game: b.game_id }))} · ${betVs(d, b)}</small></div></div>
     <div class="bt-pick">${betPill(b)} <b>${esc(decOdds(b.odds))}</b>${hand ? `<small class="muted">🖐 ${hand}</small>` : ""}</div>
-    <div class="bt-src">${p != null ? `<span>შანსი ${pill(p + "%", BANDS[betBand(b)][1])}</span>${need != null ? `<small class="${p < need ? "down" : "muted"}" title="ამ კოეფიციენტით ნულზე გასასვლელად ამდენი პროცენტი უნდა მოვიგოთ">კოეფიციენტს სჭირდება ${need}%</small>` : ""}` : ""}<small class="muted">${b.source === "signal" ? "👁 ჩემი სიგნალი" : "💡 ტვინის შეთავაზება"}${b.strategy === "brain_doubt" ? " · საეჭვო" : ""}</small></div>
+    <div class="bt-src">${p != null ? `<span>ტვინის აზრით მოვა: ${pill(p + "%", BANDS[betBand(b)][1])}</span>${need != null ? `<small class="${p < need ? "down" : "muted"}">ნულზე გასასვლელად საჭიროა: ${need}%</small><button type="button" class="bt-q">რას ნიშნავს?</button>` : ""}` : ""}<small class="muted">${b.source === "signal" ? "👁 ჩემი სიგნალი" : "💡 ტვინის შეთავაზება"}${b.strategy === "brain_doubt" ? " · საეჭვო" : ""}</small></div>
     <div class="bt-st">${pill(s[0], s[1])}${b.actual != null ? `<small>გამოვიდა <b>${num(b.actual, 0)}</b> <span class="minl">${num(b.actual_minutes, 0)}min</span></small>` : r.why ? `<small class="muted">${esc(r.why)}</small>` : ""}</div>
-    <span class="bt-go">›</span></div>`;
+    <span class="bt-go">›</span>${p != null && need != null ? `<div class="bt-why" hidden>${esc(betWhy(p, need, Number(decOdds(b.odds))))}</div>` : ""}</div>`;
 }
+/* "რას ნიშნავს?" opens the explanation inside the row, also in the bet window; it never opens the bet itself */
+if (typeof document !== "undefined") for (const ev of ["click", "keydown"]) document.addEventListener(ev, (e) => {
+  const q = e.target.closest?.(".bt-q"); if (!q) return;
+  e.stopPropagation();
+  if (ev === "click") { const w = q.closest(".bt-row").querySelector(".bt-why"); w.hidden = !w.hidden; q.textContent = w.hidden ? "რას ნიშნავს?" : "დამალვა"; }
+}, true);
 /* bets on teams (three separate tests, agents/game_predict.py): counted apart, as in Telegram */
 function teamBetTxt(d, b) {
   const ab = (id) => esc(d.teams[id]?.abbreviation || id), side = (b.pick || b.side) === "home" ? b.home_team_id : b.away_team_id;
@@ -92,9 +106,9 @@ function bandCard(rows) {
   const line = (l, name) => { const s = betSum(l); return s.won + s.lost ? `<tr><td>${name}</td><td class="num">${s.won + s.lost}</td><td class="num">${s.won}–${s.lost}</td><td class="num"><b>${pct(s.won / (s.won + s.lost), 0)}</b></td><td class="num">${gel(s.units)}</td></tr>` : ""; };
   const inF = rows.filter((r) => ["won", "lost"].includes(r.state)), under = (r) => betP(r.b) != null && betNeed(r.b) != null && betP(r.b) < betNeed(r.b);
   if (!inF.length) return "";
-  return `<details class="fold card bt-night" data-k="bt-band" ${wOpen.has("bt-band") ? "open" : ""}><summary><b>📊 რომელი შანსი იგებს</b> <small class="muted">შედეგები ტვინის შანსის მიხედვით</small></summary><div class="fbody"><div class="table-wrap"><table><thead><tr><th>ტვინის შანსი</th><th class="num">ფსონი</th><th class="num">მოგება–წაგება</th><th class="num">მოგებული</th><th class="num">10 ლარით</th></tr></thead><tbody>
+  return `<details class="fold card bt-night" data-k="bt-band" ${wOpen.has("bt-band") ? "open" : ""}><summary><b>📊 რამდენად მართლდება ტვინის პროცენტი</b> <small class="muted">შედეგები ჯგუფებად</small></summary><div class="fbody"><div class="table-wrap"><table><thead><tr><th>ტვინის აზრით მოვა</th><th class="num">ფსონი</th><th class="num">მოგება–წაგება</th><th class="num">მოგებული</th><th class="num">10 ლარით</th></tr></thead><tbody>
     ${["hi", "mid", "lo"].map((k) => line(inF.filter((r) => betBand(r.b) === k), pill(...BANDS[k]))).join("")}
-    ${line(inF.filter(under), "შანსი ნაკლებია, ვიდრე კოეფიციენტს სჭირდება")}${line(inF.filter((r) => !under(r)), "შანსი საკმარისია კოეფიციენტისთვის")}</tbody></table></div>
+    ${line(inF.filter(under), "ტვინის პროცენტი ნაკლებია, ვიდრე ნულზე გასასვლელად საჭიროა")}${line(inF.filter((r) => !under(r)), "ტვინის პროცენტი საკმარისია")}</tbody></table></div>
     <p class="muted" style="margin:8px 0 0">თითო ჯგუფში ჯერ ცოტა ფსონია, ამიტომ განსხვავება შეიძლება შემთხვევითი იყოს.</p></div></details>`;
 }
 let btSrc = "all", btBand = "all", btMore = false;
@@ -119,7 +133,7 @@ async function betsView() {
   view.innerHTML = `
     <div class="head"><div><h1>ფსონები</h1><p class="sub">ტვინის ყველა სატესტო ფსონი ერთად: შენი სიგნალებიც და მისი შეთავაზებებიც. დააჭირე ფსონს და გაიხსნება სრული ანალიზი.</p></div>
       <div class="toolbar"><div class="chips">${[["all", "ყველა"], ["signal", "👁 ჩემი სიგნალები"], ["proposal", "💡 ტვინის შეთავაზებები"]].map(([k, l]) => `<button class="chip ${btSrc === k ? "on" : ""}" data-src="${k}">${l}</button>`).join("")}</div></div></div>
-    <div class="chips bt-bands"><small class="muted">ტვინის შანსი:</small>${[["all", "ყველა"], ...Object.entries(BANDS).map(([k, v]) => [k, v[0]])].map(([k, l]) => `<button class="chip sm ${btBand === k ? "on" : ""}" data-band="${k}">${l}</button>`).join("")}</div>
+    <div class="chips bt-bands"><small class="muted">ტვინის აზრით მოვა:</small>${[["all", "ყველა"], ...Object.entries(BANDS).map(([k, v]) => [k, v[0]])].map(([k, l]) => `<button class="chip sm ${btBand === k ? "on" : ""}" data-band="${k}">${l}</button>`).join("")}</div>
     <div class="grid kpis">
       <div class="card kpi"><div class="label">ღია ფსონები</div><div class="value">${O.open + O.pending + O.doubt}</div><div class="hint">${[O.open ? `${O.open} დადებულია` : "", O.pending ? `${O.pending} არჩეულია` : "", O.doubt ? `${O.doubt} საეჭვოა` : ""].filter(Boolean).join(" · ") || "ახალი არჩევანი 23:00-ზე იქნება"}</div></div>
       <div class="card kpi"><div class="label">სულ მოგება–წაგება</div><div class="value">${T.won}–${T.lost}</div><div class="hint">${T.won + T.lost ? `${pct(T.won / (T.won + T.lost), 0)} მოგებული` : ""}</div></div>
