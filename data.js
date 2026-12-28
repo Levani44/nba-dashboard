@@ -452,13 +452,18 @@ async function betCard(b) {
   const signal = async () => {
     const tr = await sb("tracked_signals", { select: "*", player_id: `eq.${b.player_id}`, stat: `eq.${b.stat}` });
     if (!tr.length) return null;
-    const an = same(await sb("tracked_analysis", { select: "*", tracked_id: `in.(${tr.map((r) => r.id).join(",")})`, status: "eq.ok", next_game_date: `eq.${b.game_date}`, order: "analysis_date.desc,id.desc" }));
+    const ans = await sb("tracked_analysis", { select: "*", tracked_id: `in.(${tr.map((r) => r.id).join(",")})`, status: "eq.ok", next_game_date: `eq.${b.game_date}`, order: "analysis_date.desc,id.desc" }), an = same(ans);
     if (!an) return null;
-    const r = tr.find((x) => x.id === an.tracked_id);
+    // two marked signals can lead to the same bet: the others stay reachable from the card
+    const rest = tr.filter((r) => r.id !== an.tracked_id).map((r) => ans.find((x) => x.tracked_id === r.id && x.outlook === an.outlook && Number(x.line) === Number(an.line))).filter(Boolean);
+    const [t, ...more] = await Promise.all([an, ...rest].map((x) => card(tr.find((r) => r.id === x.tracked_id), x)));
+    return { t, more };
+  };
+  const card = async (r, an) => {
     const [alerts, obs, ot, reqs, ex] = await Promise.all([sb("alerts", { select: "*", id: `eq.${r.alert_id}` }).then(decorateAlerts),
       sb("tracked_observations", { select: "*", tracked_id: `eq.${r.id}`, order: "obs_date.desc,id.desc" }).catch(() => []), otGames(),
       sb("brain_requests", { select: "tracked_id", status: "eq.pending", tracked_id: `eq.${r.id}` }).catch(() => []), extras(r.alert_id)]);
-    return { t: { ...r, ...ex, alert: alerts[0] || null, obs, ot, analysis: an, detect: an, deepPending: !!reqs.length } };
+    return { ...r, ...ex, alert: alerts[0] || null, obs, ot, analysis: an, detect: an, deepPending: !!reqs.length };
   };
   return b.source === "signal" ? (await signal()) || proposal() : (await proposal()) || signal();
 }

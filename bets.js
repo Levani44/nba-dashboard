@@ -134,7 +134,7 @@ async function openBet(d, r) {
     $("#bt-pl").onclick = () => openPlayer(r.b.player_id);
     return;
   }
-  const f = () => head + (c.t ? watchFull(c.t) : proposalFull(c.x));
-  if (c.t) f.t = c.t; else f.px = c.x;
-  openWatch("bet", { bet: f }, () => { window.NBA.clearCache(); betsView().then(() => openBet(d, r)); });
+  const full = {}, put = (k, html, x) => { full[k] = () => head + html(); Object.assign(full[k], x); return k; };
+  const keys = c.t ? [c.t, ...c.more].map((t) => put("w" + t.id, () => watchFull(t), { t })) : [put("p", () => proposalFull(c.x), { px: c.x })];
+  openWatch(keys[0], full, () => { window.NBA.clearCache(); betsView().then(() => openBet(d, r)); }, keys);
 }

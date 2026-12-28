@@ -1218,13 +1218,15 @@ function todayBets(items, props) {
   // a proposal he has marked since lives on as his signal: one decision per player and stat, not two that may disagree
   const mine = new Set(items.filter((t) => t.active !== false).map((t) => t.player_id + "|" + t.stat));
   (props || []).forEach((x) => { if (!mine.has(x.player_id + "|" + x.stat) && ["over", "under"].includes(x.outlook) && !GRADE[x.grade]) rows.push({ key: `p${x.alert_id}_${x.proposal_date}`, name: x.name, stat: x.stat, outlook: x.outlook, line: x.line, bet: x.result?.bet, r: x.result, date: x.next_game_date || x.proposal_date, player: x.player_id, src: "💡" }); });
-  const up = rows.map((r) => ({ ...r, tip: window.NBA.tipOfPlayer(r.player, r.date) })).filter((r) => !r.tip || Date.now() < new Date(r.tip).getTime() + 3 * 36e5)
+  // one bet = one row, also when he marked two signals on the same player and stat (Sam Hauser, Levan 2026-12-28)
+  const one = {}; rows.forEach((r) => { const k = [r.player, r.date, r.stat, r.outlook, Number(r.line)].join("|"); if (one[k]) one[k].sib.push(r.key); else one[k] = { ...r, sib: [r.key] }; });
+  const up = Object.values(one).map((r) => ({ ...r, tip: window.NBA.tipOfPlayer(r.player, r.date) })).filter((r) => !r.tip || Date.now() < new Date(r.tip).getTime() + 3 * 36e5)
     .sort((a, b) => readyGroup(a.r) - readyGroup(b.r) || String(a.tip || a.date).localeCompare(String(b.tip || b.date)) || statRank(a.stat) - statRank(b.stat));
   if (!up.length) return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით</h2><p class="muted" style="margin:0">მომავალ მატჩებზე ტვინს ჯერ არჩევანი არ აქვს. დღისით მხოლოდ მონაცემები გროვდება, ანალიზი 23:00-ზე კეთდება.</p></div>`;
   return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით <small class="muted" style="font-weight:400">მომავალი მატჩები · 💡 = ტვინის შეთავაზება · 🧪 = საცდელი (ტვინის აზრით არ ღირს)</small></h2>
     <div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>სტატისტიკა</th><th>ფსონი</th><th>სტატუსი</th><th>რიცხვებში</th></tr></thead><tbody>
     ${up.map((r, i) => { const o = sideOdds(r.outlook, r.line, r.bet), gr = readyGroup(r.r);
-      return `${!i || readyGroup(up[i - 1].r) !== gr ? `<tr class="grow g${gr}"><td colspan="6">${W_GROUPS[gr][0]} <small class="muted">${W_GROUPS[gr][1]}</small></td></tr>` : ""}<tr class="click" data-open="${esc(r.key)}"><td>${esc(gameWhen(r.date, { player: r.player }))}</td><td><b>${esc(r.name || "")}</b>${inTeam(r.player)} ${r.src}</td><td>${esc(STAT_KA[r.stat] || r.stat)}</td>
+      return `${!i || readyGroup(up[i - 1].r) !== gr ? `<tr class="grow g${gr}"><td colspan="6">${W_GROUPS[gr][0]} <small class="muted">${W_GROUPS[gr][1]}</small></td></tr>` : ""}<tr class="click" data-open="${esc(r.key)}"${r.sib.length > 1 ? ` data-sib="${esc(r.sib.join(","))}"` : ""}><td>${esc(gameWhen(r.date, { player: r.player }))}</td><td><b>${esc(r.name || "")}</b>${inTeam(r.player)} ${r.src}${r.sib.length > 1 ? ` <small class="muted">${r.sib.length} სიგნალი</small>` : ""}</td><td>${esc(STAT_KA[r.stat] || r.stat)}</td>
       <td>${pill(`${r.outlook === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(r.line)}${o ? ` · ${o}` : ""}`, r.outlook === "over" ? "good" : "bad")}</td><td>${r.r?.stage ? `${stagePill(r.r)}${handLine(r.r)}` : r.bet?.placed ? (r.src === "🧪" ? "🧪 საცდელი" : r.bet?.tier === "low" ? "🎯 დაიდო <small class=\"muted\">(დაბალი)</small>" : "🎯 დაიდო") : `<small class="muted">${esc(r.bet?.why_not || "არა")}</small>`}</td><td>${edgeTxt(r.bet)}</td></tr>`; }).join("")}
     </tbody></table></div></div>`;
 }
@@ -1379,7 +1381,7 @@ async function watchView() {
   const full = {};
   d.items.forEach((t) => { full["w" + t.id] = () => watchFull(t); full["w" + t.id].t = t; });
   (d.proposals || []).forEach((x) => { const pk = `p${x.alert_id}_${x.proposal_date}`; full[pk] = () => proposalFull(x); full[pk].px = x; });
-  view.querySelectorAll("[data-open]").forEach((c) => (c.onclick = () => openWatch(c.dataset.open, full)));
+  view.querySelectorAll("[data-open]").forEach((c) => (c.onclick = () => openWatch(c.dataset.open, full, undefined, (c.dataset.sib || "").split(",").filter(Boolean))));
   if (wReopen && full[wReopen]) openWatch(wReopen, full);
   wReopen = null;
   const logs = view.querySelectorAll(".betlog");
@@ -1410,9 +1412,10 @@ function betLog(bets, src) {
 }
 /* full card in the modal; after an action the page reloads and the same card opens again */
 let wReopen = null;
-function openWatch(key, full, again = () => { wReopen = key; $("#modal").hidden = true; watchView(); }) {
+function openWatch(key, full, again = () => { wReopen = key; $("#modal").hidden = true; watchView(); }, sib = []) {
   if (!full[key]) return;
-  modal(full[key]());
+  modal((sib.length > 1 ? `<div class="chips sibs"><small class="muted">ამ ფსონზე ${sib.length} სიგნალი გაქვს მონიშნული:</small>${sib.map((k) => { const t = full[k].t; return `<button class="chip sm ${k === key ? "on" : ""}" data-sibk="${esc(k)}">${t ? `${t.rule === "above_avg_streak" ? "▲ მატება" : "▼ კლება"}, მონიშნული ${esc(geDM(t.created_at))}` : "💡 შეთავაზება"}</button>`; }).join("")}</div>` : "") + full[key]());
+  $("#modal-body").querySelectorAll("[data-sibk]").forEach((b) => (b.onclick = () => openWatch(b.dataset.sibk, full, again, sib)));
   if (full[key].t) fillAvgChart($("#modal-body"), full[key].t);
   { const t = full[key].t, x = full[key].px, an = t?.analysis;
     fillGameBox($("#modal-body"), t ? { player: t.player_id, date: an?.next_game_date, r: an?.result || {}, stat: t.stat, outlook: an?.outlook, name: t.alert?.name }
