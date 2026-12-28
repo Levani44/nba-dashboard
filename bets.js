@@ -7,7 +7,7 @@ const BET_FORCE = ["brain", "brain_doubt"], BET_PENDING = /დაიდება
 const BET_GEL = 10;   // lari per bet in the "what if" total, as in Telegram
 
 /* pure: paper_bets rows -> [{ date, rows: [{ key, b, early, state, why }] }], newest night first.
-   state: won/lost/push/void, live (tipped off, no result yet), placed, pending (will be placed before tip), off (not in force) */
+   state: won/lost/push/void, live (tipped off, no result yet), placed, pending (chosen, last check before tip), doubt (same, but the brain is unsure), off (not in force) */
 function betNights(bets, now, tipOf) {
   const by = {};
   for (const b of bets) (by[[b.game_date, b.player_id, b.stat].join("|")] ||= []).push(b);
@@ -20,7 +20,7 @@ function betNights(bets, now, tipOf) {
     if (inForce.length) { inForce.forEach((b) => add(b, b.result || (started ? "live" : "placed"))); continue; }
     const text = (b) => (b.skip_reasons || []).map((x) => x.text).filter(Boolean).join("; ");
     const next = started ? null : main.find((b) => BET_PENDING.test(text(b)));
-    if (next) { add(next, "pending", text(next)); continue; }
+    if (next) { add(next, next.strategy === "brain_doubt" ? "doubt" : "pending"); continue; }   // the group title says when it is placed
     // the decision that stopped it; a finished game keeps only what was really on the table at 23:00
     const off = main.slice().sort((a, b) => b.id - a.id)[0];
     if (early || (off && !started)) { const t = off ? text(off) : "";
@@ -30,25 +30,26 @@ function betNights(bets, now, tipOf) {
 }
 /* pure: wins, losses, units of the rows that count */
 function betSum(rows) {
-  const l = rows.filter((r) => r.state !== "off" && r.state !== "pending"), n = (s) => l.filter((r) => r.state === s).length;
+  const l = rows.filter((r) => !["off", "pending", "doubt"].includes(r.state)), n = (s) => l.filter((r) => r.state === s).length;
   return { n: l.length, won: n("won"), lost: n("lost"), push: n("push"), voids: n("void"), open: n("live") + n("placed"),
-    pending: rows.filter((r) => r.state === "pending").length, off: rows.filter((r) => r.state === "off").length,
+    pending: rows.filter((r) => r.state === "pending").length, doubt: rows.filter((r) => r.state === "doubt").length, off: rows.filter((r) => r.state === "off").length,
     units: l.reduce((a, r) => a + Number(r.b.profit || 0), 0) };
 }
 if (typeof module !== "undefined") module.exports = { betNights, betSum };
 
-const BET_STATE = { placed: ["✅ დადებულია", "good"], pending: ["⏳ ჯერ არ დადებულა", "warn"], live: ["🏀 მატჩი მიდის", "info"], off: ["🚫 აღარ ვდებთ", "mute"],
+const BET_STATE = { placed: ["✅ დადებულია", "good"], pending: ["🎯 არჩეულია", "info"], doubt: ["⚠️ საეჭვოა", "warn"], live: ["🏀 მატჩი დაიწყო", "info"], off: ["🚫 გაუქმდა", "mute"],
   won: ["✓ მოიგო", "good"], lost: ["✗ წააგო", "bad"], push: ["= ფრე", "mute"], void: ["არ ითამაშა", "mute"] };
-const BET_ORDER = ["placed", "pending", "live", "won", "lost", "push", "void", "off"];
+const BET_ORDER = ["placed", "pending", "doubt", "live", "won", "lost", "push", "void", "off"];
+const BET_ST = { points: "ქულა", rebounds: "მოხსნა", assists: "პასი", fg3m: "სამქულიანი", blocks: "ბლოკი", steals: "მოპარვა", minutes: "წუთი" };
 const gel = (u) => `<span class="${sclass(u)}">${u > 0 ? "+" : ""}${(u * BET_GEL).toFixed(1)} ლარი</span>`;
-const betPill = (b) => pill(`${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)} ${STAT_KA[b.stat] || b.stat}`, b.side === "over" ? "good" : "bad");
+const betPill = (b) => pill(`${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)} ${BET_ST[b.stat] || STAT_KA[b.stat] || b.stat}`, b.side === "over" ? "good" : "bad");
 const betFull = (d, id) => { const t = d.teams[id]; return t ? `<span class="team bt-team">${t.logo_url ? `<img src="${esc(t.logo_url)}" alt="" loading="lazy">` : ""}${esc(t.display_name)}</span>` : ""; };
 const betVs = (d, b) => { const g = d.games[b.game_id]; if (!g) return ""; const home = g.home_team_id === b.team_id, o = d.teams[home ? g.away_team_id : g.home_team_id]; return o ? `${esc(o.abbreviation)}-თან ${home ? "სახლში" : "გასვლაზე"}` : ""; };
 
 function betRow(d, r) {
   const b = r.b, e = r.early, s = BET_STATE[r.state] || [r.state, "mute"], p = b.details?.brain_prob ?? b.model_prob;
   const moved = e && (e.side !== b.side || Number(e.line) !== Number(b.line) || decOdds(e.odds) !== decOdds(b.odds));
-  const hand = !e ? "" : r.state === "off" ? "23:00-ზე დადებული იყო" : moved ? `23:00-ზე: ${SIDE_KA[e.side]} ${num(e.line)} · ${esc(decOdds(e.odds))}` : r.state === "pending" ? "23:00-ის არჩევანი იგივეა" : "";
+  const hand = !e ? "" : r.state === "off" ? "23:00-ზე დადებული იყო" : moved ? `23:00-ზე: ${SIDE_KA[e.side]} ${num(e.line)} · ${esc(decOdds(e.odds))}` : ["pending", "doubt"].includes(r.state) ? "23:00-ზეც ეს იყო" : "";
   return `<div class="bt-row click ${r.state}" data-bet="${esc(r.key)}" tabindex="0" role="button">
     <div class="bt-who">${b.headshot ? `<img class="avatar" src="${esc(b.headshot)}" alt="" loading="lazy">` : ""}<div><b>${esc(b.name)}</b>${betFull(d, b.team_id)}<small class="muted">${esc(gameWhen(b.game_date, { game: b.game_id }))} · ${betVs(d, b)}</small></div></div>
     <div class="bt-pick">${betPill(b)} <b>${esc(decOdds(b.odds))}</b>${hand ? `<small class="muted">🖐 ${hand}</small>` : ""}</div>
@@ -94,15 +95,16 @@ async function betsView() {
   const group = (rows, st, title, note) => { const l = rows.filter((r) => st.includes(r.state)); return l.length ? `<h3 class="bt-h">${title} <small class="muted">${l.length}${note ? ` · ${note}` : ""}</small></h3>${l.map((r) => betRow(d, r)).join("")}` : ""; };
   const openHtml = openDates.map((date) => { const rows = (open.find((n) => n.date === date)?.rows || []).filter(pass);
     return `<div class="card bt-night"><h2>${esc(fmtDay(date))}</h2>
-      ${rows.length ? group(rows, ["placed"], "✅ დადებულია", "ამ ფსონებს ვთვლით") + group(rows, ["pending"], "⏳ მატჩამდე დაიდება", "ტვინს არჩევანი აქვს, ბოლო შემოწმება მატჩამდე 20-30 წუთით ადრეა")
-        + group(rows, ["live"], "🏀 მატჩი დაიწყო", "შედეგს ველოდებით") + group(rows, ["won", "lost", "push", "void"], "დასრულებული") + group(rows, ["off"], "🚫 აღარ ვდებთ", "ჯამში არ ითვლება") : `<p class="muted">ტვინს არჩევანი ჯერ არ აქვს. მთავარი ანალიზი 23:00-ზე კეთდება.</p>`}
+      ${rows.length ? group(rows, ["placed"], "✅ დადებულია", "ამ ფსონებს ვთვლით") + group(rows, ["pending"], "🎯 არჩეულია", "მატჩამდე დაახლოებით 30 წუთით ადრე ბოლოჯერ შემოწმდება და დაიდება")
+        + group(rows, ["doubt"], "⚠️ საეჭვოა", "ტვინი დარწმუნებული არ არის, მატჩამდე დაახლოებით 20 წუთით ადრე გადაწყდება")
+        + group(rows, ["live"], "🏀 მატჩი დაიწყო", "შედეგს ველოდებით") + group(rows, ["won", "lost", "push", "void"], "დასრულებული") + group(rows, ["off"], "🚫 გაუქმდა", "ჯამში არ ითვლება") : `<p class="muted">ტვინს არჩევანი ჯერ არ აქვს. მთავარი ანალიზი 23:00-ზე კეთდება.</p>`}
       ${teamBetsHtml(d, dayTeam(date))}</div>`; }).join("") || `<div class="card empty">ახლა ღია ფსონი არ არის. მთავარი ანალიზი 23:00-ზე კეთდება და ფსონები მერე გამოჩნდება.</div>`;
   const shown = btMore ? past : past.slice(0, 7);
   view.innerHTML = `
     <div class="head"><div><h1>ფსონები</h1><p class="sub">ტვინის ყველა სატესტო ფსონი ერთად: შენი სიგნალებიც და მისი შეთავაზებებიც. დააჭირე ფსონს და გაიხსნება სრული ანალიზი.</p></div>
       <div class="toolbar"><div class="chips">${[["all", "ყველა"], ["signal", "👁 ჩემი სიგნალები"], ["proposal", "💡 ტვინის შეთავაზებები"]].map(([k, l]) => `<button class="chip ${btSrc === k ? "on" : ""}" data-src="${k}">${l}</button>`).join("")}</div></div></div>
     <div class="grid kpis">
-      <div class="card kpi"><div class="label">ახლა დადებულია</div><div class="value">${O.open}</div><div class="hint">${O.pending ? `კიდევ ${O.pending} მატჩამდე გადაწყდება` : "სხვა არაფერს ველოდებით"}</div></div>
+      <div class="card kpi"><div class="label">ღია ფსონები</div><div class="value">${O.open + O.pending + O.doubt}</div><div class="hint">${[O.open ? `${O.open} დადებულია` : "", O.pending ? `${O.pending} არჩეულია` : "", O.doubt ? `${O.doubt} საეჭვოა` : ""].filter(Boolean).join(" · ") || "ახალი არჩევანი 23:00-ზე იქნება"}</div></div>
       <div class="card kpi"><div class="label">სულ მოგება–წაგება</div><div class="value">${T.won}–${T.lost}</div><div class="hint">${T.won + T.lost ? `${pct(T.won / (T.won + T.lost), 0)} მოგებული` : ""}</div></div>
       <div class="card kpi"><div class="label">თითოზე ${BET_GEL} ლარი რომ დაგვედო</div><div class="value">${gel(T.units)}</div><div class="hint">რეალური ფული არ იდება</div></div></div>
     ${openHtml}

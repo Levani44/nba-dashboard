@@ -28,7 +28,8 @@ test("a finished game never says that the bet will still be placed", () => {
 test("before tip: pending, and the doubt group replaces a stopped main bet", () => {
   const [n] = run([b({ game_date: "2026-12-28", placed: false, skip_reasons: [{ text: "არგუმენტები აბალანსებს" }] }), b({ game_date: "2026-12-28", strategy: "brain_doubt", line: 10.5, placed: false, skip_reasons: later })]);
   assert.equal(n.rows.length, 1);
-  assert.deepEqual([n.rows[0].state, n.rows[0].b.line, betSum(n.rows).pending], ["pending", 10.5, 1]);
+  assert.deepEqual([n.rows[0].state, n.rows[0].b.line, betSum(n.rows).doubt, betSum(n.rows).n], ["doubt", 10.5, 1, 0]);
+  assert.equal(run([b({ game_date: "2026-12-28", placed: false, skip_reasons: later })])[0].rows[0].state, "pending");
 });
 test("placed before tip, then live after tip", () => {
   assert.equal(run([b({ game_date: "2026-12-28" })])[0].rows[0].state, "placed");
