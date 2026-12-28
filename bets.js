@@ -54,29 +54,24 @@ const BET_STATE = { placed: ["✅ დადებულია", "good"], pending
   won: ["✓ მოიგო", "good"], lost: ["✗ წააგო", "bad"], push: ["= ფრე", "mute"], void: ["არ ითამაშა", "mute"] };
 const BANDS = { hi: ["60% და მეტი", "good"], mid: ["55-59%", "info"], lo: ["55%-ზე ნაკლები", "warn"] };
 const BET_ORDER = ["placed", "pending", "doubt", "live", "won", "lost", "push", "void", "off"];
+const betRank = (st) => (["placed", "pending", "doubt"].includes(st) ? 0 : BET_ORDER.indexOf(st));   // upcoming bets are one list, highest chance first (Levan 2026-12-29)
 const BET_ST = { points: "ქულა", rebounds: "მოხსნა", assists: "პასი", fg3m: "სამქულიანი", blocks: "ბლოკი", steals: "მოპარვა", minutes: "წუთი" };
 const gel = (u) => `<span class="${sclass(u)}">${u > 0 ? "+" : ""}${(u * BET_GEL).toFixed(1)} ლარი</span>`;
 const betPill = (b) => pill(`${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)} ${BET_ST[b.stat] || STAT_KA[b.stat] || b.stat}`, b.side === "over" ? "good" : "bad");
 const betFull = (d, id) => { const t = d.teams[id]; return t ? `<span class="team bt-team">${t.logo_url ? `<img src="${esc(t.logo_url)}" alt="" loading="lazy">` : ""}${esc(t.display_name)}</span>` : ""; };
 const betVs = (d, b) => { const g = d.games[b.game_id]; if (!g) return ""; const home = g.home_team_id === b.team_id, o = d.teams[home ? g.away_team_id : g.home_team_id]; return o ? `${esc(o.abbreviation)}-თან ${home ? "სახლში" : "გასვლაზე"}` : ""; };
 
-function betRow(d, r) {
+function betRow(d, r, card) {   // card = the opened bet: only there the break-even percent is explained
   const b = r.b, e = r.early, s = BET_STATE[r.state] || [r.state, "mute"], p = betP(b), need = betNeed(b);
   const moved = e && (e.side !== b.side || Number(e.line) !== Number(b.line) || decOdds(e.odds) !== decOdds(b.odds));
   const hand = !e ? "" : r.state === "off" ? "23:00-ზე დადებული იყო" : moved ? `23:00-ზე: ${SIDE_KA[e.side]} ${num(e.line)} · ${esc(decOdds(e.odds))}` : ["pending", "doubt"].includes(r.state) ? "23:00-ზეც ეს იყო" : "";
   return `<div class="bt-row click ${r.state}" data-bet="${esc(r.key)}" tabindex="0" role="button">
     <div class="bt-who">${b.headshot ? `<img class="avatar" src="${esc(b.headshot)}" alt="" loading="lazy">` : ""}<div><b>${esc(b.name)}</b>${betFull(d, b.team_id)}<small class="muted">${esc(gameWhen(b.game_date, { game: b.game_id }))} · ${betVs(d, b)}</small></div></div>
     <div class="bt-pick">${betPill(b)} <b>${esc(decOdds(b.odds))}</b>${hand ? `<small class="muted">🖐 ${hand}</small>` : ""}</div>
-    <div class="bt-src">${p != null ? `<span>ტვინის აზრით მოვა: ${pill(p + "%", BANDS[betBand(b)][1])}</span>${need != null ? `<small class="${p < need ? "down" : "muted"}">ნულზე გასასვლელად საჭიროა: ${need}%</small><button type="button" class="bt-q">რას ნიშნავს?</button>` : ""}` : ""}<small class="muted">${b.source === "signal" ? "👁 ჩემი სიგნალი" : "💡 ტვინის შეთავაზება"}${b.strategy === "brain_doubt" ? " · საეჭვო" : ""}</small></div>
+    <div class="bt-src">${p != null ? `<span class="bt-p">${pill(p + "%", BANDS[betBand(b)][1])} <small>ტვინის აზრით მოვა</small></span>` : ""}<small class="muted">${b.source === "signal" ? "👁 ჩემი სიგნალი" : "💡 ტვინის შეთავაზება"}${b.strategy === "brain_doubt" ? " · საეჭვო" : ""}</small></div>
     <div class="bt-st">${pill(s[0], s[1])}${b.actual != null ? `<small>გამოვიდა <b>${num(b.actual, 0)}</b> <span class="minl">${num(b.actual_minutes, 0)}min</span></small>` : r.why ? `<small class="muted">${esc(r.why)}</small>` : ""}</div>
-    <span class="bt-go">›</span>${p != null && need != null ? `<div class="bt-why" hidden>${esc(betWhy(p, need, Number(decOdds(b.odds))))}</div>` : ""}</div>`;
+    <span class="bt-go">›</span>${card && p != null && need != null ? `<div class="bt-why">${esc(betWhy(p, need, Number(decOdds(b.odds))))}</div>` : ""}</div>`;
 }
-/* "რას ნიშნავს?" opens the explanation inside the row, also in the bet window; it never opens the bet itself */
-if (typeof document !== "undefined") for (const ev of ["click", "keydown"]) document.addEventListener(ev, (e) => {
-  const q = e.target.closest?.(".bt-q"); if (!q) return;
-  e.stopPropagation();
-  if (ev === "click") { const w = q.closest(".bt-row").querySelector(".bt-why"); w.hidden = !w.hidden; q.textContent = w.hidden ? "რას ნიშნავს?" : "დამალვა"; }
-}, true);
 /* bets on teams (three separate tests, agents/game_predict.py): counted apart, as in Telegram */
 function teamBetTxt(d, b) {
   const ab = (id) => esc(d.teams[id]?.abbreviation || id), side = (b.pick || b.side) === "home" ? b.home_team_id : b.away_team_id;
@@ -117,7 +112,7 @@ async function betsView() {
   for (const b of d.auto) { b.label = b.ciq ? "CourtIQ" : STRAT[b.strategy]?.[0] || b.strategy; b.dec = b.ciq ? Number(b.odds).toFixed(2) : decOdds(b.odds); b.when = b.ciq ? geTip(b.tip_off) : gameWhen(b.game_date, { game: b.game_id }); }
   d.auto.sort((a, b) => a.label.localeCompare(b.label) || statRank(a.stat) - statRank(b.stat));
   const nights = betNights(d.bets, now, window.NBA.tipOfGame), all = nights.flatMap((n) => n.rows), pass = (r) => (btSrc === "all" || r.b.source === btSrc) && (btBand === "all" || betBand(r.b) === btBand), whole = btSrc === "all" && btBand === "all";
-  nights.forEach((n) => n.rows.sort((a, b) => BET_ORDER.indexOf(a.state) - BET_ORDER.indexOf(b.state) || (betP(b.b) ?? 0) - (betP(a.b) ?? 0) || String(a.tip).localeCompare(String(b.tip)) || statRank(a.b.stat) - statRank(b.b.stat)));
+  nights.forEach((n) => n.rows.sort((a, b) => betRank(a.state) - betRank(b.state) || (betP(b.b) ?? 0) - (betP(a.b) ?? 0) || String(a.tip).localeCompare(String(b.tip)) || statRank(a.b.stat) - statRank(b.b.stat)));
   const isOpen = (n) => n.date >= today || n.rows.some((r) => r.state === "live" || r.state === "placed");
   const open = nights.filter(isOpen), past = nights.filter((n) => !isOpen(n) && n.rows.some(pass));
   const T = betSum(all.filter(pass)), O = betSum(open.flatMap((n) => n.rows).filter(pass)), dayTeam = (date) => d.team.filter((b) => b.et_date === date);
@@ -125,9 +120,9 @@ async function betsView() {
   const group = (rows, st, title, note) => { const l = rows.filter((r) => st.includes(r.state)); return l.length ? `<h3 class="bt-h">${title} <small class="muted">${l.length}${note ? ` · ${note}` : ""}</small></h3>${l.map((r) => betRow(d, r)).join("")}` : ""; };
   const openHtml = openDates.map((date) => { const rows = (open.find((n) => n.date === date)?.rows || []).filter(pass);
     return `<div class="card bt-night"><h2>${esc(fmtDay(date))}</h2>
-      ${rows.length ? group(rows, ["placed"], "✅ დადებულია", "ამ ფსონებს ვთვლით") + group(rows, ["pending"], "🎯 არჩეულია", "მატჩამდე დაახლოებით 30 წუთით ადრე ბოლოჯერ შემოწმდება და დაიდება")
-        + group(rows, ["doubt"], "⚠️ საეჭვოა", "ტვინი დარწმუნებული არ არის, მატჩამდე დაახლოებით 20 წუთით ადრე გადაწყდება")
+      ${rows.length ? group(rows, ["placed", "pending", "doubt"], "მომავალი ფსონები", "ზემოთ ის არის, რომლის მოსვლაც ტვინს ყველაზე მეტად სჯერა")
         + group(rows, ["live"], "🏀 მატჩი დაიწყო", "შედეგს ველოდებით") + group(rows, ["won", "lost", "push", "void"], "დასრულებული") + group(rows, ["off"], "🚫 გაუქმდა", "ჯამში არ ითვლება") : !whole ? `<p class="muted">ამ ფილტრით ფსონი არ არის.</p>` : `<p class="muted">ტვინს არჩევანი ჯერ არ აქვს. მთავარი ანალიზი 23:00-ზე კეთდება.</p>`}
+      ${rows.some((r) => ["pending", "doubt"].includes(r.state)) ? `<p class="muted small bt-note">${rows.some((r) => r.state === "pending") ? "🎯 არჩეულია: მატჩამდე დაახლოებით 30 წუთით ადრე ბოლოჯერ შემოწმდება და დაიდება. " : ""}${rows.some((r) => r.state === "doubt") ? "⚠️ საეჭვოა: ტვინი დარწმუნებული არ არის, მატჩამდე დაახლოებით 20 წუთით ადრე გადაწყდება." : ""}</p>` : ""}
       ${teamBetsHtml(d, dayTeam(date))}</div>`; }).join("") || `<div class="card empty">ახლა ღია ფსონი არ არის. მთავარი ანალიზი 23:00-ზე კეთდება და ფსონები მერე გამოჩნდება.</div>`;
   const shown = btMore ? past : past.slice(0, 7);
   view.innerHTML = `
@@ -156,7 +151,7 @@ async function betsView() {
 /* the bet itself on top, under it the same full card as on the watch page, with the analysis made for THIS game */
 async function openBet(d, r) {
   if (!r) return;
-  const head = `<div class="bt-card">${betRow(d, r).replace(' click ', " ").replace(/ data-bet="[^"]*" tabindex="0" role="button"/, "").replace('<span class="bt-go">›</span>', "")}</div>`;
+  const head = `<div class="bt-card">${betRow(d, r, true).replace(' click ', " ").replace(/ data-bet="[^"]*" tabindex="0" role="button"/, "").replace('<span class="bt-go">›</span>', "")}</div>`;
   modal(`${head}<div class="loading">ანალიზი იტვირთება…</div>`);
   const mine = $("#modal-body").firstElementChild;
   let c = null, err = "";
