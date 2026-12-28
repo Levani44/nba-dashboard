@@ -476,6 +476,7 @@ tr.grow.g0 td { color: var(--good); }
   .bt-row .bt-who { grid-column: 1 / -1; }
   .bt-row .bt-st { grid-column: 1 / -1; }
   .bt-row .bt-go { display: none; }
+  .bt-p { flex-wrap: wrap; gap: 2px 8px; }
   .bt-row.bt-t { grid-template-columns: 1fr; }
 }
 .sibs { align-items: center; margin: 0 30px 10px 0; }
