@@ -475,3 +475,4 @@ tr.grow.g0 td { color: var(--good); }
   .bt-row.bt-t { grid-template-columns: 1fr; }
 }
 .sibs { align-items: center; margin: 0 30px 10px 0; }
+.bt-bands { align-items: center; margin: -6px 0 14px; }

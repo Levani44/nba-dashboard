@@ -1,7 +1,7 @@
 "use strict";
 /* one row per pick on #/bets, and the same night total as the Telegram morning message */
 const assert = require("node:assert/strict"), test = require("node:test");
-const { betNights, betSum } = require("../bets.js");
+const { betNights, betSum, betBand, betNeed } = require("../bets.js");
 const NOW = Date.parse("2026-12-28T22:00:00Z"), tips = { old: "2026-12-28T00:30:00Z", next: "2026-12-29T00:30:00Z" };
 let id = 0;
 const b = (o) => ({ id: ++id, player_id: "1", stat: "points", side: "under", line: 11.5, odds: "-110", placed: true, skip_reasons: [], result: null, profit: null,
@@ -37,4 +37,9 @@ test("placed before tip, then live after tip", () => {
 });
 test("never placed and never offered at 23:00: not listed after the game", () => {
   assert.deepEqual(run([b({ game_date: "2026-12-27", placed: false })]), []);
+});
+test("chance groups: 60+, 55-59, below 55", () => {
+  assert.deepEqual([0.6, 0.55, 0.54].map((p) => betBand({ details: { brain_prob: p } })), ["hi", "mid", "lo"]);
+  assert.equal(betBand({ details: {}, model_prob: 0.62 }), "hi");
+  assert.equal(betNeed({ implied_prob: 0.6154 }), 62);
 });
