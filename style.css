@@ -482,3 +482,6 @@ tr.grow.g0 td { color: var(--good); }
 }
 .sibs { align-items: center; margin: 0 30px 10px 0; }
 .bt-bands { align-items: center; margin: -6px 0 14px; }
+.bt-par { border-top: 1px solid var(--line); padding: 10px 0; }
+.bt-par-h { margin-bottom: 6px; line-height: 1.7; }
+.bt-leg { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 4px 0 4px 12px; }

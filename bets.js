@@ -48,7 +48,17 @@ function betWhy(p, need, dec) {
     : p < need ? `აქ ${p} ნაკლებია ${need}-ზე, ანუ კოეფიციენტი ცოტას იხდის: 100 ასეთ ფსონზე, თითოზე ${BET_GEL} ლარით, დაახლოებით ${-sum} ლარს წავაგებდით.`
     : `აქ ${p} მეტია ${need}-ზე, ანუ კოეფიციენტი საკმარისს იხდის: 100 ასეთ ფსონზე, თითოზე ${BET_GEL} ლარით, დაახლოებით ${sum} ლარს მოვიგებდით, თუ ტვინი მართალია.`);
 }
-if (typeof module !== "undefined") module.exports = { betNights, betSum, betP, betBand, betNeed, betWhy };
+/* pure: 🔗 combined bets (table parlay_bets, agents/parlays.py) per test and size: how many came in, units, the same picks bet one by one with the same money */
+function parlaySum(rows) {
+  const out = {};
+  for (const r of rows.filter((x) => x.result === "won" || x.result === "lost")) {
+    const o = (out[`${r.source}|${r.size}`] ||= { source: r.source, size: r.size, n: 0, won: 0, units: 0, single: 0 });
+    o.n++; o.won += r.result === "won"; o.units += Number(r.profit || 0);
+    o.single += r.legs.reduce((a, x) => a + (x.result === "won" ? x.odds - 1 : x.result === "lost" ? -1 : 0), 0) / r.legs.length;
+  }
+  return Object.values(out).sort((a, b) => a.source.localeCompare(b.source) || a.size - b.size);
+}
+if (typeof module !== "undefined") module.exports = { parlaySum, betNights, betSum, betP, betBand, betNeed, betWhy };
 
 const BET_STATE = { placed: ["✅ დადებულია", "good"], pending: ["🎯 არჩეულია", "info"], doubt: ["⚠️ საეჭვოა", "warn"], live: ["🏀 მატჩი დაიწყო", "info"], off: ["🚫 გაუქმდა", "mute"],
   won: ["✓ მოიგო", "good"], lost: ["✗ წააგო", "bad"], push: ["= ფრე", "mute"], void: ["არ ითამაშა", "mute"] };
@@ -94,6 +104,23 @@ function autoBetsHtml(d) {
     <div class="table-wrap"><table><thead><tr><th>მოთამაშე</th><th>გუნდი</th><th>ფსონი</th><th class="num">კოეფ.</th><th>ვინ დებს</th><th>მატჩი</th></tr></thead><tbody>
     ${d.auto.map((b) => `<tr class="click" data-player="${esc(b.player_id)}"><td><b>${esc(b.name)}</b></td><td>${esc(b.team)}</td><td>${betPill(b)}</td><td class="num">${esc(b.dec)}</td><td>${esc(b.label)}</td><td class="muted">${esc(b.when)}</td></tr>`).join("")}</tbody></table></div></div></details>`;
 }
+/* 🔗 2 and 3 strongest picks of a night in one bet (Levan 2026-12-29): a separate test, in no other total */
+const PARLAY_SRC = { brain: "🧠 ტვინის არჩევანი", number: "🔢 ჩვენი უფასო გათვლის არჩევანი" };
+function parlayHtml(d) {
+  if (!d.parlays) return "";
+  const dates = [...new Set(d.parlays.map((r) => r.game_date))].sort().reverse(), sums = parlaySum(d.parlays);
+  const LEG = { won: ["✓", "good"], lost: ["✗", "bad"], void: ["არ ითამაშა", "mute"], push: ["ფრე", "mute"] };
+  const leg = (x) => { const s = LEG[x.result];
+    return `<div class="bt-leg"><b>${esc(x.player_name)}</b> ${betFull(d, x.team_id)} ${betPill(x)} <b>${Number(x.odds).toFixed(2)}</b> <small class="muted">შანსი ${Math.round(x.prob * 100)}%</small> ${s ? pill(s[0], s[1]) : ""}${x.actual != null ? ` <small>გამოვიდა <b>${num(x.actual, 0)}</b> <span class="minl">${num(x.minutes, 0)}min</span></small>` : ""}</div>`; };
+  const one = (r) => { const s = r.result ? BET_STATE[r.result === "void" ? "void" : r.result] : ["⏳ შედეგს ველოდებით", "info"];
+    return `<div class="bt-par"><div class="bt-par-h"><b>${PARLAY_SRC[r.source] || esc(r.source)}: ${r.size} ფსონი ერთად</b> · კოეფიციენტი <b>${Number(r.odds).toFixed(2)}</b> · ყველა ერთად მოვა ${Math.round(r.prob * 100)}%-ით ${pill(s[0], s[1])} ${r.result === "won" || r.result === "lost" ? gel(Number(r.profit)) : `<small class="muted">${BET_GEL} ლარი მოგებისას ${(r.odds * BET_GEL).toFixed(1)} ლარი გახდება</small>`}</div>${r.legs.map(leg).join("")}</div>`; };
+  const night = (date) => `<h3 class="bt-h">${esc(fmtDay(date))}</h3>${d.parlays.filter((r) => r.game_date === date).sort((a, b) => a.source.localeCompare(b.source) || a.size - b.size).map(one).join("")}`;
+  return `<details class="fold card bt-night" open><summary><b>🔗 გადაბმული ფსონები</b> <small class="muted">ცალკე ტესტი, სხვა ჯამში არ ითვლება</small></summary><div class="fbody">
+    <p class="muted" style="margin:0 0 8px">ყოველ ღამე 2 და 3 ყველაზე ძლიერი არჩევანი ერთ ფსონად ერთიანდება. თითო ფსონი სხვადასხვა მატჩიდანაა და ყველა უნდა მოვიდეს. თითო გადაბმაზე ${BET_GEL} ლარს ვთვლით.</p>
+    ${sums.length ? `<div class="table-wrap"><table><thead><tr><th>ვინ ირჩევს</th><th class="num">ერთად</th><th class="num">მოვიდა</th><th class="num">შედეგი</th><th class="num">იგივე ფული ცალ-ცალკე</th></tr></thead><tbody>${sums.map((s) => `<tr><td>${PARLAY_SRC[s.source] || esc(s.source)}</td><td class="num">${s.size}</td><td class="num">${s.n}-დან ${s.won}</td><td class="num">${gel(s.units)}</td><td class="num">${gel(s.single)}</td></tr>`).join("")}</tbody></table></div><p class="muted" style="margin:8px 0 0">დასკვნისთვის დაახლოებით 30 ღამე გვჭირდება.</p>` : ""}
+    ${dates.length ? night(dates[0]) : `<p class="muted">პირველი გადაბმა ღამით, 00:35-ის შემდეგ გამოჩნდება.</p>`}
+    ${dates.length > 1 ? `<details class="fold bt-sub"><summary>წინა ღამეები: ${dates.length - 1}</summary><div class="fbody">${dates.slice(1).map(night).join("")}</div></details>` : ""}</div></details>`;
+}
 const nightHead = (s) => [s.won + s.lost ? `<b>${s.won} მოგება, ${s.lost} წაგება</b>` : "", s.won + s.lost ? gel(s.units) : "", s.open ? `${s.open} ელოდება შედეგს` : "", s.voids ? `${s.voids} არ ითამაშა` : ""].filter(Boolean).join(" · ") || `<span class="muted">ფსონი არ იყო</span>`;
 
 /* which chances really win: the whole record, split by the chance the brain gave */
@@ -134,6 +161,7 @@ async function betsView() {
       <div class="card kpi"><div class="label">სულ მოგება–წაგება</div><div class="value">${T.won}–${T.lost}</div><div class="hint">${T.won + T.lost ? `${pct(T.won / (T.won + T.lost), 0)} მოგებული` : ""}</div></div>
       <div class="card kpi"><div class="label">თითოზე ${BET_GEL} ლარი რომ დაგვედო</div><div class="value">${gel(T.units)}</div><div class="hint">რეალური ფული არ იდება</div></div></div>
     ${openHtml}
+    ${parlayHtml(d)}
     ${bandCard(all.filter((r) => btSrc === "all" || r.b.source === btSrc))}
     ${past.length ? `<h2 class="wgh">წინა ღამეები ${whole ? `<small class="muted">იგივე ჯამი, რაც Telegram-ის დილის შეტყობინებაშია</small>` : ""}</h2>${shown.map((n, i) => { const rows = n.rows.filter(pass), s = betSum(rows), k = "bt" + n.date;
       return `<details class="fold card bt-night" data-k="${k}" ${wOpen.has(k) || (!i && !wOpen.has("bt-shut")) ? "open" : ""}><summary><b>${esc(fmtDay(n.date))}</b> ${nightHead(s)}</summary><div class="fbody">${rows.filter((r) => r.state !== "off").map((r) => betRow(d, r)).join("")}${group(rows, ["off"], "🚫 მატჩამდე გაუქმდა", "ჯამში არ ითვლება")}${teamBetsHtml(d, dayTeam(n.date))}</div></details>`; }).join("")}

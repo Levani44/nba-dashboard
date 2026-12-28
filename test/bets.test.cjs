@@ -1,7 +1,7 @@
 "use strict";
 /* one row per pick on #/bets, and the same night total as the Telegram morning message */
 const assert = require("node:assert/strict"), test = require("node:test");
-const { betNights, betSum, betBand, betNeed, betWhy } = require("../bets.js");
+const { betNights, betSum, betBand, betNeed, betWhy, parlaySum } = require("../bets.js");
 const NOW = Date.parse("2026-12-28T22:00:00Z"), tips = { old: "2026-12-28T00:30:00Z", next: "2026-12-29T00:30:00Z" };
 let id = 0;
 const b = (o) => ({ id: ++id, player_id: "1", stat: "points", side: "under", line: 11.5, odds: "-110", placed: true, skip_reasons: [], result: null, profit: null,
@@ -48,4 +48,11 @@ test("the two percents in plain words", () => {
   assert.match(betWhy(62, 66, 1.51), /62-ჯერ მოვა.*66-ჯერ მაინც.*დაახლოებით 64 ლარს წავაგებდით/);
   assert.match(betWhy(55, 44, 2.25), /დაახლოებით 238 ლარს მოვიგებდით/);
   assert.match(betWhy(50, 50, 2.01), /ნულზე გავალთ/);
+});
+
+test("combined bets: counted per test and size, beside the same picks bet one by one", () => {
+  const leg = (result) => ({ odds: 1.5, result }), r = (o) => ({ source: "brain", size: 2, ...o });
+  const s = parlaySum([r({ result: "won", profit: 1.25, legs: [leg("won"), leg("won")] }), r({ result: "lost", profit: -1, legs: [leg("won"), leg("lost")] }), r({ result: null, legs: [leg(), leg()] }),
+    r({ size: 3, result: "won", profit: 1.25, legs: [leg("won"), leg("won"), leg("void")] })]);
+  assert.deepEqual(s.map((x) => [x.size, x.n, x.won, x.units, +x.single.toFixed(3)]), [[2, 2, 1, 0.25, 0.25], [3, 1, 1, 1.25, 0.333]]);
 });
