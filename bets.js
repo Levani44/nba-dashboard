@@ -62,11 +62,11 @@ function betDoubt(r, tm) {
   const why = [i.conflict, b.details?.why].filter(Boolean).map(dot);
   if (r.state === "wait") out.push(["რას ველოდებით", [dot(r.why)]]);
   if (why.length) out.push([r.state === "wait" ? "რატომ აირჩია ტვინმა" : "რატომ არის საეჭვო", why]);
-  if (r.state === "doubt") out.push(["რა ირკვევა", [(names.length ? `ჯერ უცნობია, ${names.length > 1 ? "ითამაშებენ" : "ითამაშებს"} თუ არა ${names.join(", ")}.` : "კონკრეტულ ამბავს არ ველოდებით, უბრალოდ ორივე მხარეს არის არგუმენტი. მატჩამდე მხოლოდ იმას ვამოწმებთ, ვინ ითამაშებს.")
-    + (gone.length ? ` ტვინმა უკვე გაითვალისწინა, რომ არ ${gone.length > 1 ? "ითამაშებენ" : "ითამაშებს"}: ${gone.join(", ")}.` : "")]]);
+  if (r.state === "doubt") out.push(["რა ირკვევა", [(names.length ? `ჯერ უცნობია, ${names.length > 1 ? "ითამაშებენ" : "ითამაშებს"} თუ არა ${dot(names.join(", "))}` : "კონკრეტულ ამბავს არ ველოდებით, უბრალოდ ორივე მხარეს არის არგუმენტი. მატჩამდე მხოლოდ იმას ვამოწმებთ, ვინ ითამაშებს.")
+    + (gone.length ? ` ტვინმა უკვე გაითვალისწინა, რომ არ ${gone.length > 1 ? "ითამაშებენ" : "ითამაშებს"}: ${dot(gone.join(", "))}` : "")]]);
   const next = plan.map((p) => `თუ ${Object.entries(p.if).map(([n, v]) => `${n} ${v === "out" ? "არ ითამაშებს" : "ითამაშებს"}`).join(" და ")}: ${p.outlook === "skip" ? "ფსონი აღარ იქნება" : p.outlook === b.side ? "ფსონი რჩება" : `ფსონი შეიცვლება, იქნება ${side(p.outlook)}`}.${p.why ? ` ${dot(p.why)}` : ""}`);
   if (r.state === "doubt") next.push(`თუ არაფერი შეიცვალა: ფსონი დაახლოებით ${tm(20)}-ზე დაიდება.`);
-  if (r.state === "doubt" || !plan.length) next.push(`თუ ${names.length && !plan.length ? `${names.join(" ან ")} ითამაშებს ან საბოლოოდ გამოაკლდება, ან სხვა ` : ""}მნიშვნელოვანი მოთამაშე მოულოდნელად ${gone.length ? `გამოაკლდა ან დაბრუნდა (მაგალითად ${gone[0]})` : "გამოაკლდა ან დაბრუნდა"}${typeof i.expects_starter === "boolean" ? `, ან ${name} ${i.expects_starter ? "სასტარტო ხუთეულში არ აღმოჩნდა" : "სასტარტო ხუთეულში აღმოჩნდა"}` : ""}: ტვინი თავიდან იფიქრებს და ფსონი დარჩება, მხარეს შეიცვლის ან გაუქმდება. თუ ვეღარ მოასწრებს, ფსონი არ დაიდება.`);
+  if (r.state === "doubt" || !plan.length) next.push(`თუ ${names.length && !plan.length ? `${names.join(" ან ")} ითამაშებს ან საბოლოოდ გამოაკლდება, ან სხვა ` : ""}მნიშვნელოვანი მოთამაშე მოულოდნელად გამოაკლდა ან დაბრუნდა${typeof i.expects_starter === "boolean" ? `, ან ${name} ${i.expects_starter ? "სასტარტო ხუთეულში არ აღმოჩნდა" : "სასტარტო ხუთეულში აღმოჩნდა"}` : ""}: ტვინი თავიდან იფიქრებს და ფსონი დარჩება, მხარეს შეიცვლის ან გაუქმდება. თუ ვეღარ მოასწრებს, ფსონი არ დაიდება.`);
   next.push(`თუ ${name} თვითონ არ ითამაშებს: ფსონი არ იქნება.`);
   out.push(["რა შეცვლის ფსონს", next]);
   const risks = (i.risks || []).filter((k) => k && k.what).map((k) => [dot(k.what), k.chance_pct != null ? `შანსი დაახლოებით ${Math.round(k.chance_pct)}%.` : "", dot(k.effect), dot(k.check)].filter(Boolean).join(" "));
