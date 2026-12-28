@@ -63,5 +63,8 @@ test("a doubtful bet says why, what is open and what each outcome does", () => {
   assert.match(l[2][1][1], /სასტარტო ხუთეულში არ აღმოჩნდა/);
   const w = one({ waiting_on: ["A B"], plan: [{ if: { "A B": "out" }, outlook: "over" }, { if: { "A B": "plays" }, outlook: "skip" }] }, "wait");
   assert.match(w[2][1].join(" "), /A B არ ითამაშებს: ფსონი რჩება.*A B ითამაშებს: ფსონი აღარ იქნება/);
+  const m = one({ mates: { "Jamison Battle": "unsure", "Scottie Barnes": "out" } });
+  assert.match(m[1][1][0], /უცნობია, ითამაშებს თუ არა Jamison Battle\. .*არ ითამაშებს: Scottie Barnes/);
+  assert.match(m[2][1][1], /თუ Jamison Battle ითამაშებს ან/);
   assert.deepEqual(betDoubt({ state: "pending", b: {} }), []);
 });

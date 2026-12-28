@@ -427,7 +427,7 @@ async function brainBetLog() {
 /* what the brain wrote about the bets still ahead (only the few fields bets.js needs, the full answers are big) */
 async function betInfo(bets) {
   if (!bets.length) return;
-  const f = "id,player_id,outlook,line,next_game_date,waiting_on:result->waiting_on,plan:result->plan,risks:result->risks,conflict:result->>conflict,expects_starter:result->expects_starter", from = bets.map((b) => b.game_date).sort()[0];
+  const f = "id,player_id,outlook,line,next_game_date,waiting_on:result->waiting_on,plan:result->plan,risks:result->risks,conflict:result->>conflict,expects_starter:result->expects_starter,mates:result->inputs->mates", from = bets.map((b) => b.game_date).sort()[0];
   const [pr, an, tr] = await Promise.all([sb("brain_proposals", { select: f + ",stat", status: "eq.ok", next_game_date: `gte.${from}`, order: "id.desc" }).catch(() => []),
     sb("tracked_analysis", { select: f + ",tracked_id", status: "eq.ok", next_game_date: `gte.${from}`, order: "id.desc" }).catch(() => []),
     sb("tracked_signals", { select: "id,stat" }).catch(() => [])]);
