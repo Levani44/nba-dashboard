@@ -669,6 +669,48 @@ async function setWatch(pid, active) {
   _cache.delete("watch");
 }
 
+/* 🔗 what every section says about one player's next game (Levan 2026-12-28), read side by side in the player window.
+   Information only: on 12 000 past lines "several sections agree" did not come true more often, so nothing is added up here. */
+const CIQ_TO_STAT = { pts: "points", reb: "rebounds", ast: "assists", fg3m: "fg3m", blk: "blocks", stl: "steals" };
+const sideOf = (x) => (x === "over" ? 1 : x === "under" ? -1 : 0);
+/* pure: rows of the tables -> [{stat, line, pred, brain, tests, ciq, split}], points first. Tested in test/crossviews.test.cjs */
+function crossRows({ lines = [], preds = [], calls = [], bets = [], ciq = [] }) {
+  const by = {}, at = (st) => (by[st] ||= { stat: st, line: null, pred: null, brain: null, tests: [], ciq: null });
+  for (const r of preds) if (r.predicted != null) at(r.stat).pred = { value: +r.predicted, lineup: r.features?.lineup_move ?? null, starts: r.features?.starts ?? null };
+  for (const c of [...calls].sort((a, b) => String(a.updated_at || a.created_at || "").localeCompare(String(b.updated_at || b.created_at || ""))))
+    if (c.stat) at(c.stat).brain = { side: sideOf(c.outlook), outlook: c.outlook, line: c.line, expected: c.expected, prob: c.result?.prob ?? null, state: c.result?.stage?.state || null, placed: !!c.result?.bet?.placed };
+  for (const b of bets) at(b.stat).tests.push({ strategy: b.strategy, side: sideOf(b.side), line: b.line });
+  for (const c of ciq) { const st = CIQ_TO_STAT[c.stat]; if (st && !at(st).ciq) by[st].ciq = { side: sideOf(c.side), line: c.line, prob: c.probability }; }
+  for (const l of lines) if (by[l.stat]) by[l.stat].line = l.line == null ? null : +l.line;
+  return Object.values(by).filter((r) => r.brain || r.tests.length || r.ciq || (r.pred && (r.line != null || r.stat === "minutes"))).map((r) => {
+    if (r.pred) { const d = r.line == null ? null : r.pred.value - r.line; r.pred.side = d != null && Math.abs(d) >= (INTEREST_T[r.stat] ?? 1) ? Math.sign(d) : 0; }
+    const sides = [r.pred?.side, r.brain?.side, ...r.tests.map((x) => x.side), r.ciq?.side].filter(Boolean);
+    return { ...r, split: sides.includes(1) && sides.includes(-1) };
+  }).sort((a, b) => statRank(a.stat) - statRank(b.stat));
+}
+async function crossViews(pid) {
+  const [p, gs, t] = await Promise.all([players(), games(), teams()]);
+  const tm = p[pid]?.team_id, since = new Date(Date.now() - 4 * 3600e3).toISOString();
+  const g = tm && gs.filter((x) => !x.is_final && (x.home_team_id === tm || x.away_team_id === tm) && new Date(x.game_date) >= new Date(since)).sort((a, b) => a.game_date.localeCompare(b.game_date))[0];
+  if (!g) return null;
+  const mine = { game_id: `eq.${g.id}`, player_id: `eq.${pid}` }, call = { player_id: `eq.${pid}`, status: "eq.ok", next_game_date: `eq.${g.et_date}` }, none = () => [];
+  const [lines, preds, bets, tr, an, pr, wide, picks, sc] = await Promise.all([
+    nextLines().then((r) => Object.values(r[pid] || {}).filter((x) => !x.game_id || x.game_id === g.id)).catch(none),
+    sb("predictions", { select: "id,stat,predicted,features", ...mine }).catch(none),
+    sb("paper_bets", { select: "id,strategy,stat,side,line", mode: "eq.live", placed: "eq.true", strategy: "in.(reversion,momentum,value,fibonacci,compensation,compensation_inj,books_compare)", ...mine }).catch(none),
+    sb("tracked_signals", { select: "id,stat", player_id: `eq.${pid}` }).catch(none),
+    sb("tracked_analysis", { select: "id,tracked_id,outlook,line,expected,result,updated_at", ...call }).catch(none),
+    sb("brain_proposals", { select: "id,stat,outlook,line,expected,result,created_at", ...call }).catch(none),
+    sb("courtiq_wide", { select: "id,stat,side,line,probability", ...mine }).catch(none),
+    sb("courtiq_picks", { select: "id,stat,side,line,probability", ...mine }).catch(none),
+    sb("game_predictions", { select: "id,our_home_pts,our_away_pts,dk_home_spread,dk_total", game_id: `eq.${g.id}` }).catch(none),
+  ]);
+  const stat = Object.fromEntries(tr.map((x) => [x.id, x.stat]));
+  const rows = crossRows({ lines, preds, bets, ciq: [...picks, ...wide], calls: [...an.map((x) => ({ ...x, stat: stat[x.tracked_id] })), ...pr] });
+  const ab = (id) => t[id]?.abbreviation || id;
+  return { tip: g.game_date, rows, score: sc[0]?.our_home_pts != null ? { ...sc[0], home: ab(g.home_team_id), away: ab(g.away_team_id) } : null };
+}
+
 /* CourtIQ (external ChatGPT-made model, 2026-12-13): own tables, never mixed with paper_bets */
 async function apiCourtiq() {
   const [picks, runs, t] = await Promise.all([
@@ -779,4 +821,4 @@ async function notifySet(alertId, active) {
   const a = getAuth();
   await rpc("dash_notify_set", { p_code: a.code, p_alert_id: alertId, p_active: active, p_by: a.name });
 }
-window.NBA = { scores, scoreLines, gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
+window.NBA = { crossViews, scores, scoreLines, gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };

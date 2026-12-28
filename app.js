@@ -291,6 +291,7 @@ async function openPlayer(id) {
     ${d.lines.length ? `<h2>ბაზრის ხაზები <small class="muted" style="font-weight:400">${esc(d.lines[0].provider)} · ${esc(gameWhen(d.lines[0].game_date, { team: d.player.team_id }))}</small></h2><div class="table-wrap mb"><table>
       <thead><tr><th>სტატისტიკა</th><th class="num">ხაზი</th><th class="num">ბოლო 5-ის საშუალო</th><th class="num">სეზონის საშუალო</th><th></th></tr></thead>
       <tbody>${d.lines.map((r) => `<tr><td>${esc(LINE_STAT_KA[r.stat] || r.stat)}</td><td class="num" title="${esc(oddsTitle(r))}"><b>${num(r.line)}</b>${r.alt?.length ? `<br>${altLinesHtml(r.alt, r.line)}` : ""}</td><td class="num">${num(r.last5)}</td><td class="num">${num(r.season)}</td><td>${vsLine(r.last5, r.line)}</td></tr>`).join("")}</tbody></table></div>` : ""}
+    <div id="pcross"></div>
     <div class="toolbar" style="justify-content:space-between"><h2 style="margin:0">ფორმა თამაშების მიხედვით</h2>
       <div class="chips" id="pkeys">${Object.entries(STAT_KA).map(([k, l]) => `<button class="chip ${k === key ? "on" : ""}" data-k="${k}">${l}</button>`).join("")}</div></div>
     <div id="pchart" class="mt"></div><p class="muted" style="margin:4px 0 0">წყვეტილი ხაზი = სეზონის საშუალო</p>
@@ -303,6 +304,27 @@ async function openPlayer(id) {
   $("#pkeys").querySelectorAll("[data-k]").forEach((b) => (b.onclick = () => { key = b.dataset.k; $("#pkeys").querySelectorAll(".chip").forEach((c) => c.classList.toggle("on", c === b)); drawChart(); }));
   $("#pstar").onclick = async (e) => { if (await toggleWatch(p.id, !d.watch)) { d.watch = !d.watch; e.target.classList.toggle("on", d.watch); } };
   bindAlertActions($("#modal-body"), () => openPlayer(id));
+  const slot = $("#pcross");  // a slow or failed read must not hold the window
+  window.NBA.crossViews(id).then((x) => { slot.innerHTML = crossHtml(x); }).catch((e) => console.warn("crossViews", e));
+}
+
+/* 🔗 every section's view of his next game, side by side (Levan 2026-12-28); data: crossViews() in data.js */
+const arrow = (d) => (d > 0 ? `<b class="up">▲ მეტი</b>` : d < 0 ? `<b class="down">▼ ნაკლები</b>` : "");
+function crossHtml(x) {
+  if (!x?.rows.length) return "";
+  const dash = `<span class="muted">–</span>`, other = (l, r) => (l != null && r.line != null && +l !== r.line ? ` <small class="muted">ხაზი ${num(l)}</small>` : "");
+  const brain = (r) => { const b = r.brain; if (!b) return dash;
+    const st = STAGE_KA[b.state]; return `${b.side ? arrow(b.side) : `<span class="muted">არცერთი მხარე</span>`}${other(b.line, r)}${b.prob != null ? ` <small class="muted">შანსი ${Math.round(b.prob * 100)}%</small>` : ""}${st ? `<br>${pill(st[0], st[1])}` : ""}`; };
+  const tests = (r) => (r.tests.length ? r.tests.map((s) => `<div>${esc(STRAT[s.strategy]?.[0] || s.strategy)}: ${arrow(s.side)}${other(s.line, r)}</div>`).join("") : dash);
+  const row = (r) => `<tr><td><b>${esc(LINE_STAT_KA[r.stat] || STAT_KA[r.stat] || r.stat)}</b>${r.split ? `<br><span class="pill warn" title="განყოფილებები სხვადასხვა მხარეს ირჩევს">აზრი იყოფა</span>` : ""}</td>
+    <td class="num">${r.line == null ? dash : `<b>${num(r.line)}</b>`}</td>
+    <td class="num">${r.pred ? `<b>${num(r.pred.value)}</b>${r.pred.side ? `<br>${arrow(r.pred.side)}` : ""}` : dash}</td><td>${brain(r)}</td><td>${tests(r)}</td><td>${r.ciq ? `${arrow(r.ciq.side)}${other(r.ciq.line, r)}` : dash}</td></tr>`;
+  const lu = x.rows.map((r) => r.pred).find((q) => q?.lineup), s = x.score;
+  return `<h2>რას ამბობს თითოეული განყოფილება <small class="muted" style="font-weight:400">${esc(geTip(x.tip))}</small></h2>
+    ${s ? `<p class="muted" style="margin:4px 0">ქულების პროგნოზი: <b>${esc(s.away)} ${num(s.our_away_pts, 0)} : ${num(s.our_home_pts, 0)} ${esc(s.home)}</b></p>` : ""}
+    ${lu ? `<p class="muted" style="margin:4px 0">დადასტურებული შემადგენლობით ${lu.starts ? "სასტარტოშია" : "სკამიდან იწყებს"}, ამიტომ მოსალოდნელი წუთები ${lu.lineup > 0 ? "გაიზარდა" : "შემცირდა"} ${num(Math.abs(lu.lineup))}-ით.</p>` : ""}
+    <div class="table-wrap"><table class="cross"><thead><tr><th>სტატისტიკა</th><th class="num">ხაზი</th><th class="num">პროგნოზი</th><th>ტვინი</th><th>სტრატეგიები</th><th>CourtIQ</th></tr></thead><tbody>${x.rows.map(row).join("")}</tbody></table></div>
+    <p class="muted small mb">მხოლოდ შესადარებლად. გასულ თამაშებზე რამდენიმე განყოფილების თანხვედრა მოგების შანსს არ ზრდიდა.</p>`;
 }
 
 /* ---------------- "საინტერესო" block (predictions + market lines pages, Levan 2026-12-06) ----------------
