@@ -459,6 +459,7 @@ tr.grow.g0 td { color: var(--good); }
 .bt-team { font-size: 12.5px; gap: 5px; }
 .bt-team img { width: 16px; height: 16px; }
 .bt-pick small { margin-top: 4px; }
+.bt-pick .pill { white-space: normal; }
 .bt-st small { margin-top: 3px; }
 .bt-go { color: var(--accent); font-size: 18px; }
 .bt-p { display: flex; align-items: center; gap: 8px; }
