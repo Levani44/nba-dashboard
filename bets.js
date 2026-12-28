@@ -61,14 +61,14 @@ const betPill = (b) => pill(`${b.side === "over" ? "▲ მეტი" : "▼ ნ
 const betFull = (d, id) => { const t = d.teams[id]; return t ? `<span class="team bt-team">${t.logo_url ? `<img src="${esc(t.logo_url)}" alt="" loading="lazy">` : ""}${esc(t.display_name)}</span>` : ""; };
 const betVs = (d, b) => { const g = d.games[b.game_id]; if (!g) return ""; const home = g.home_team_id === b.team_id, o = d.teams[home ? g.away_team_id : g.home_team_id]; return o ? `${esc(o.abbreviation)}-თან ${home ? "სახლში" : "გასვლაზე"}` : ""; };
 
-function betRow(d, r, card) {   // card = the opened bet: only there the break-even percent is explained
+function betRow(d, r, card) {   // card = the opened bet: there the break-even percent is also explained in words
   const b = r.b, e = r.early, s = BET_STATE[r.state] || [r.state, "mute"], p = betP(b), need = betNeed(b);
   const moved = e && (e.side !== b.side || Number(e.line) !== Number(b.line) || decOdds(e.odds) !== decOdds(b.odds));
   const hand = !e ? "" : r.state === "off" ? "23:00-ზე დადებული იყო" : moved ? `23:00-ზე: ${SIDE_KA[e.side]} ${num(e.line)} · ${esc(decOdds(e.odds))}` : ["pending", "doubt"].includes(r.state) ? "23:00-ზეც ეს იყო" : "";
   return `<div class="bt-row click ${r.state}" data-bet="${esc(r.key)}" tabindex="0" role="button">
     <div class="bt-who">${b.headshot ? `<img class="avatar" src="${esc(b.headshot)}" alt="" loading="lazy">` : ""}<div><b>${esc(b.name)}</b>${betFull(d, b.team_id)}<small class="muted">${esc(gameWhen(b.game_date, { game: b.game_id }))} · ${betVs(d, b)}</small></div></div>
     <div class="bt-pick">${betPill(b)} <b>${esc(decOdds(b.odds))}</b>${hand ? `<small class="muted">🖐 ${hand}</small>` : ""}</div>
-    <div class="bt-src">${p != null ? `<span class="bt-p">${pill(p + "%", BANDS[betBand(b)][1])} <small>ტვინის აზრით მოვა</small></span>` : ""}<small class="muted">${b.source === "signal" ? "👁 ჩემი სიგნალი" : "💡 ტვინის შეთავაზება"}${b.strategy === "brain_doubt" ? " · საეჭვო" : ""}</small></div>
+    <div class="bt-src">${p != null ? `<span class="bt-p">${pill(p + "%", BANDS[betBand(b)][1])} <small>ტვინის აზრით მოვა</small></span>${need != null ? `<small class="muted">წაგებაში რომ არ დავრჩეთ, საჭიროა ${need}%</small>` : ""}` : ""}<small class="muted">${b.source === "signal" ? "👁 ჩემი სიგნალი" : "💡 ტვინის შეთავაზება"}${b.strategy === "brain_doubt" ? " · საეჭვო" : ""}</small></div>
     <div class="bt-st">${pill(s[0], s[1])}${b.actual != null ? `<small>გამოვიდა <b>${num(b.actual, 0)}</b> <span class="minl">${num(b.actual_minutes, 0)}min</span></small>` : r.why ? `<small class="muted">${esc(r.why)}</small>` : ""}</div>
     <span class="bt-go">›</span>${card && p != null && need != null ? `<div class="bt-why">${esc(betWhy(p, need, Number(decOdds(b.odds))))}</div>` : ""}</div>`;
 }
@@ -103,7 +103,7 @@ function bandCard(rows) {
   if (!inF.length) return "";
   return `<details class="fold card bt-night" data-k="bt-band" ${wOpen.has("bt-band") ? "open" : ""}><summary><b>📊 რამდენად მართლდება ტვინის პროცენტი</b> <small class="muted">შედეგები ჯგუფებად</small></summary><div class="fbody"><div class="table-wrap"><table><thead><tr><th>ტვინის აზრით მოვა</th><th class="num">ფსონი</th><th class="num">მოგება–წაგება</th><th class="num">მოგებული</th><th class="num">10 ლარით</th></tr></thead><tbody>
     ${["hi", "mid", "lo"].map((k) => line(inF.filter((r) => betBand(r.b) === k), pill(...BANDS[k]))).join("")}
-    ${line(inF.filter(under), "ტვინის პროცენტი ნაკლებია, ვიდრე ნულზე გასასვლელად საჭიროა")}${line(inF.filter((r) => !under(r)), "ტვინის პროცენტი საკმარისია")}</tbody></table></div>
+    ${line(inF.filter(under), "ტვინის პროცენტი საჭიროზე ნაკლებია")}${line(inF.filter((r) => !under(r)), "ტვინის პროცენტი საჭიროზე მეტია ან ტოლია")}</tbody></table></div>
     <p class="muted" style="margin:8px 0 0">თითო ჯგუფში ჯერ ცოტა ფსონია, ამიტომ განსხვავება შეიძლება შემთხვევითი იყოს.</p></div></details>`;
 }
 let btSrc = "all", btBand = "all", btMore = false;
