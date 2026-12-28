@@ -61,7 +61,7 @@ function clearCache() { _cache.clear(); }
 const etDate = (iso) => new Date(iso).toLocaleDateString("en-CA", { timeZone: "America/New_York" });
 const byId = (rows) => Object.fromEntries(rows.map((r) => [r.id, r]));
 
-const teams = () => cached("teams", async () => byId(await sb("teams", { select: "id,abbreviation,display_name,logo_url" })), 3600000);
+const teams = () => cached("teams", async () => (_teamIdx = byId(await sb("teams", { select: "id,abbreviation,display_name,logo_url" }))), 3600000);
 /* sync indexes for Georgian tip-off times (Levan 2026-12-08: every date in Georgian time, "09.12 04:30") */
 const _pteam = {}, _tip = {}, _gtip = {};
 const players = () => cached("players", async () => { const r = byId(await sb("players", { select: "id,full_name,team_id,position,jersey,headshot_url" }));
@@ -70,6 +70,9 @@ const players = () => cached("players", async () => { const r = byId(await sb("p
 const tipOf = (team, etD) => (team && etD ? _tip[team + "|" + String(etD).slice(0, 10)] || null : null);
 const tipOfPlayer = (pid, etD) => tipOf(_pteam[pid], etD);
 const tipOfGame = (gid) => _gtip[gid] || null;
+/* "TOR" next to a player's name in the bet tables (Levan 2026-12-28); teamId = the team at the time of the bet */
+let _teamIdx = {};
+const teamAbbr = (pid, teamId) => _teamIdx[teamId || _pteam[pid]]?.abbreviation || "";
 /* final games each team has played this season: {team_id: n} (Levan: "18/22" = player's games / team's games) */
 /* team game number of every final game: {team_id: {game_id|game_date: n}} (Levan 2026-12-05: show "№21 · №22 · №23" on last-N values) */
 const teamGameNo = async () => { const c = {}, o = {};
@@ -413,12 +416,51 @@ async function apiAlerts(q) {
    source = details.source; older rows: 👁 if the player+stat is (or was) one of his marked signals, else 💡 */
 async function brainBetLog() {
   const [bets, tr, p] = await Promise.all([
-    sb("paper_bets", { select: "id,strategy,game_id,game_date,player_id,player_name,stat,side,line,odds,implied_prob,model_prob,placed,result,actual,actual_minutes,profit,details,created_at",
+    sb("paper_bets", { select: "id,strategy,game_id,game_date,player_id,player_name,team_id,stat,side,line,odds,implied_prob,model_prob,placed,skip_reasons,result,actual,actual_minutes,profit,details,created_at",
       mode: "eq.live", strategy: "in.(brain,brain_lean,brain_early,brain_doubt)", order: "game_date.desc,id.desc" }),
     sb("tracked_signals", { select: "player_id,stat" }).catch(() => []), players()]);
   const mine = new Set(tr.map((t) => t.player_id + "|" + t.stat));
-  return bets.map((b) => ({ ...b, name: p[b.player_id]?.full_name || b.player_name || b.player_id,
+  return bets.map((b) => ({ ...b, name: p[b.player_id]?.full_name || b.player_name || b.player_id, headshot: p[b.player_id]?.headshot_url,
     source: b.details?.source || (mine.has(b.player_id + "|" + b.stat) ? "signal" : "proposal") }));
+}
+
+/* 🎯 #/bets (bets.js): the brain's bets, the bets on teams, and the open bets of the rule-based strategies and CourtIQ */
+async function betsPage() {
+  const [gs, t, p] = await Promise.all([games(), teams(), players()]);   // first: they fill the tip-off index
+  const [bets, spreads, totals, auto, ciq] = await Promise.all([brainBetLog(),
+    sb("game_paper_bets", { select: "*", mode: "eq.live", order: "game_date.asc" }).catch(() => []),
+    sb("game_total_bets", { select: "*", mode: "eq.live", order: "game_date.asc" }).catch(() => []),
+    sb("paper_bets", { select: "id,strategy,game_id,game_date,player_id,player_name,team_id,stat,side,line,odds", mode: "eq.live", placed: "eq.true", result: "is.null",
+      strategy: "not.in.(control,brain,brain_lean,brain_early,brain_doubt,brain_t_analysis,brain_t_20min,brain_t_change)", order: "game_date.asc" }).catch(() => []),
+    apiCourtiq().then((d) => d.picks.filter((r) => !r.result)).catch(() => [])]);
+  const team = [...spreads, ...totals].filter((b) => b.result !== "void").map((b) => ({ ...b, et_date: etDate(b.game_date) }));
+  const named = (b) => ({ ...b, name: p[b.player_id]?.full_name || b.player_name, team: b.ciq ? b.team : t[b.team_id || p[b.player_id]?.team_id]?.abbreviation || "" });
+  return { today: todayET(), bets, team, teams: t, games: byId(gs), auto: [...auto, ...ciq.map((r) => ({ ...r, ciq: true, stat: CIQ_TO_STAT[r.stat] || r.stat }))].map(named) };
+}
+/* the analysis behind one bet, made for that bet's game: { t } = a marked signal's card, { x } = a proposal's card, null = none */
+async function betCard(b) {
+  const same = (l) => l.find((x) => x.outlook === b.side && Number(x.line) === Number(b.line)) || l.find((x) => x.outlook === b.side) || l.find((x) => x.outlook) || null;
+  const extras = async (id) => { const [m, tg] = await Promise.all([
+    sb("notify_marks", { select: "alert_id", active: "eq.true", alert_id: `eq.${id}` }).catch(() => []),
+    sb("tg_messages", { select: "id,alert_id,game_id,kind,body,status,created_at", alert_id: `eq.${id}`, order: "id.asc" }).catch(() => [])]); return { notify: !!m.length, tg }; };
+  const proposal = async () => {
+    const x = same(await sb("brain_proposals", { select: "*", status: "eq.ok", player_id: `eq.${b.player_id}`, stat: `eq.${b.stat}`, next_game_date: `eq.${b.game_date}`, order: "id.desc" }));
+    if (!x) return null;
+    const pl = (await players())[b.player_id] || {};
+    return { x: { ...x, ...(await extras(x.alert_id)), name: pl.full_name || b.name, headshot: pl.headshot_url } };
+  };
+  const signal = async () => {
+    const tr = await sb("tracked_signals", { select: "*", player_id: `eq.${b.player_id}`, stat: `eq.${b.stat}` });
+    if (!tr.length) return null;
+    const an = same(await sb("tracked_analysis", { select: "*", tracked_id: `in.(${tr.map((r) => r.id).join(",")})`, status: "eq.ok", next_game_date: `eq.${b.game_date}`, order: "analysis_date.desc,id.desc" }));
+    if (!an) return null;
+    const r = tr.find((x) => x.id === an.tracked_id);
+    const [alerts, obs, ot, reqs, ex] = await Promise.all([sb("alerts", { select: "*", id: `eq.${r.alert_id}` }).then(decorateAlerts),
+      sb("tracked_observations", { select: "*", tracked_id: `eq.${r.id}`, order: "obs_date.desc,id.desc" }).catch(() => []), otGames(),
+      sb("brain_requests", { select: "tracked_id", status: "eq.pending", tracked_id: `eq.${r.id}` }).catch(() => []), extras(r.alert_id)]);
+    return { t: { ...r, ...ex, alert: alerts[0] || null, obs, ot, analysis: an, detect: an, deepPending: !!reqs.length } };
+  };
+  return b.source === "signal" ? (await signal()) || proposal() : (await proposal()) || signal();
 }
 
 async function apiWatch(q) {
@@ -782,7 +824,7 @@ async function nbaApi(path) {
   const u = new URL(path, "http://local");
   const q = Object.fromEntries(u.searchParams);
   const p = u.pathname;
-  await Promise.all([games(), players()]);   // fills the Georgian tip-off indexes used while rendering
+  await Promise.all([games(), players(), teams()]);   // fills the Georgian tip-off indexes used while rendering
   if (p === "/api/overview") return apiOverview();
   if (p === "/api/games") return apiGames(q);
   if (p.startsWith("/api/game/")) return apiGame(p.split("/").pop());
@@ -821,4 +863,4 @@ async function notifySet(alertId, active) {
   const a = getAuth();
   await rpc("dash_notify_set", { p_code: a.code, p_alert_id: alertId, p_active: active, p_by: a.name });
 }
-window.NBA = { crossViews, scores, scoreLines, gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
+window.NBA = { betsPage, betCard, teamAbbr, crossViews, scores, scoreLines, gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };

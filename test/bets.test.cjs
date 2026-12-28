@@ -1,0 +1,39 @@
+"use strict";
+/* one row per pick on #/bets, and the same night total as the Telegram morning message */
+const assert = require("node:assert/strict"), test = require("node:test");
+const { betNights, betSum } = require("../bets.js");
+const NOW = Date.parse("2026-12-28T22:00:00Z"), tips = { old: "2026-12-28T00:30:00Z", next: "2026-12-29T00:30:00Z" };
+let id = 0;
+const b = (o) => ({ id: ++id, player_id: "1", stat: "points", side: "under", line: 11.5, odds: "-110", placed: true, skip_reasons: [], result: null, profit: null,
+  game_id: o.game_date === "2026-12-27" ? "old" : "next", strategy: "brain", ...o });
+const run = (rows) => betNights(rows, NOW, (g) => tips[g]);
+const later = [{ text: "საბოლოო ფსონი მატჩამდე დაახლოებით 30 წუთით ადრე დაიდება" }];
+
+test("the 23:00 copy and the final bet are one row, counted once", () => {
+  const [n] = run([b({ game_date: "2026-12-27", result: "won", profit: 0.77 }), b({ game_date: "2026-12-27", strategy: "brain_early", line: 12.5, result: "won", profit: 1 })]);
+  assert.equal(n.rows.length, 1);
+  assert.equal(n.rows[0].early.line, 12.5);
+  assert.deepEqual([betSum(n.rows).won, betSum(n.rows).units], [1, 0.77]);
+});
+test("cancelled before tip: shown, not counted", () => {
+  const [n] = run([b({ game_date: "2026-12-27", placed: false, result: "won", profit: 0.8, skip_reasons: [{ text: "ხაზი შეიცვალა" }] }), b({ game_date: "2026-12-27", strategy: "brain_early", result: "won", profit: 0.8 })]);
+  assert.deepEqual([n.rows[0].state, n.rows[0].why], ["off", "ხაზი შეიცვალა"]);
+  assert.deepEqual([betSum(n.rows).n, betSum(n.rows).units, betSum(n.rows).off], [0, 0, 1]);
+});
+test("a finished game never says that the bet will still be placed", () => {
+  const [n] = run([b({ game_date: "2026-12-27", placed: false, skip_reasons: later }), b({ game_date: "2026-12-27", strategy: "brain_early" })]);
+  assert.equal(n.rows[0].state, "off");
+  assert.doesNotMatch(n.rows[0].why, /დაიდება/);
+});
+test("before tip: pending, and the doubt group replaces a stopped main bet", () => {
+  const [n] = run([b({ game_date: "2026-12-28", placed: false, skip_reasons: [{ text: "არგუმენტები აბალანსებს" }] }), b({ game_date: "2026-12-28", strategy: "brain_doubt", line: 10.5, placed: false, skip_reasons: later })]);
+  assert.equal(n.rows.length, 1);
+  assert.deepEqual([n.rows[0].state, n.rows[0].b.line, betSum(n.rows).pending], ["pending", 10.5, 1]);
+});
+test("placed before tip, then live after tip", () => {
+  assert.equal(run([b({ game_date: "2026-12-28" })])[0].rows[0].state, "placed");
+  assert.equal(run([b({ game_date: "2026-12-27" })])[0].rows[0].state, "live");
+});
+test("never placed and never offered at 23:00: not listed after the game", () => {
+  assert.deepEqual(run([b({ game_date: "2026-12-27", placed: false })]), []);
+});

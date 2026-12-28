@@ -442,3 +442,35 @@ tr.grow.g0 td { color: var(--good); }
   .sc-w .pill { padding: 1px 6px; font-size: 10.5px; }
   .sc-w td.num > small { display: block; font-size: 10px; white-space: nowrap; }
 }
+/* 🎯 #/bets: every test bet in one list (2026-12-28) */
+.bt-night { margin-bottom: 14px; }
+.bt-night h2 { font-size: 16px; margin: 0 0 4px; }
+.bt-h { font-size: 13.5px; margin: 14px 0 6px; }
+.bt-h small { font-weight: 400; }
+.bt-row { display: grid; grid-template-columns: minmax(210px, 1.5fr) minmax(190px, 1.2fr) minmax(150px, .9fr) minmax(170px, 1.3fr) 14px; gap: 12px; align-items: center; padding: 10px 8px; border-top: 1px solid var(--line); }
+.bt-row.click { cursor: pointer; }
+.bt-row.click:hover, .bt-row.click:focus-visible { background: var(--panel-2); outline: none; }
+.bt-row.off { opacity: .72; }
+.bt-row small { display: block; font-size: 12px; }
+.bt-row .minl { display: inline; }
+.bt-who { display: flex; gap: 10px; align-items: center; min-width: 0; }
+.bt-who > div { min-width: 0; }
+.bt-who b { display: block; }
+.bt-team { font-size: 12.5px; gap: 5px; }
+.bt-team img { width: 16px; height: 16px; }
+.bt-pick small { margin-top: 4px; }
+.bt-st small { margin-top: 3px; }
+.bt-go { color: var(--accent); font-size: 18px; }
+.bt-row.bt-t { grid-template-columns: minmax(150px, .8fr) minmax(220px, 2fr) auto 14px; padding: 8px; }
+.bt-row.bt-t small { display: inline; }
+.bt-night > summary, .bt-sub > summary, .bt-auto > summary { cursor: pointer; }
+.bt-sub { margin-top: 12px; }
+.bt-card { padding-right: 30px; margin-bottom: 10px; }
+.bt-card .bt-row { border-top: none; }
+@media (max-width: 760px) {
+  .bt-row { grid-template-columns: 1fr 1fr; gap: 6px 10px; }
+  .bt-row .bt-who { grid-column: 1 / -1; }
+  .bt-row .bt-st { grid-column: 1 / -1; }
+  .bt-row .bt-go { display: none; }
+  .bt-row.bt-t { grid-template-columns: 1fr; }
+}

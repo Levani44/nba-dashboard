@@ -98,6 +98,8 @@ const availPill = (gp, tgp) => { const c = availCls(gp, tgp); return c ? `<span 
 const fewGames = (n) => (n != null && n < 10 ? ` <small class="few" title="საშუალო ითვლება მხოლოდ ${n} თამაშით">მხოლოდ ${n} თამაში</small>` : "");
 const isSteady = (a) => availCls(a.mins?.gp, a.team_gp) === "good";
 const sigDate = geDM;
+/* the player's team next to his name wherever a bet is listed (Levan 2026-12-28) */
+const inTeam = (pid, teamId) => { const a = window.NBA.teamAbbr(pid, teamId); return a ? ` <small class="muted">${esc(a)}</small>` : ""; };
 const pill = (txt, cls) => `<span class="pill ${cls}">${esc(txt)}</span>`;
 /* recent average compared with the market line */
 const vsLine = (avg, line) => {
@@ -1222,7 +1224,7 @@ function todayBets(items, props) {
   return `<div class="card tbets"><h2>📌 ფსონები, რომლებსაც ვაკვირდებით <small class="muted" style="font-weight:400">მომავალი მატჩები · 💡 = ტვინის შეთავაზება · 🧪 = საცდელი (ტვინის აზრით არ ღირს)</small></h2>
     <div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>სტატისტიკა</th><th>ფსონი</th><th>სტატუსი</th><th>რიცხვებში</th></tr></thead><tbody>
     ${up.map((r, i) => { const o = sideOdds(r.outlook, r.line, r.bet), gr = readyGroup(r.r);
-      return `${!i || readyGroup(up[i - 1].r) !== gr ? `<tr class="grow g${gr}"><td colspan="6">${W_GROUPS[gr][0]} <small class="muted">${W_GROUPS[gr][1]}</small></td></tr>` : ""}<tr class="click" data-open="${esc(r.key)}"><td>${esc(gameWhen(r.date, { player: r.player }))}</td><td><b>${esc(r.name || "")}</b> ${r.src}</td><td>${esc(STAT_KA[r.stat] || r.stat)}</td>
+      return `${!i || readyGroup(up[i - 1].r) !== gr ? `<tr class="grow g${gr}"><td colspan="6">${W_GROUPS[gr][0]} <small class="muted">${W_GROUPS[gr][1]}</small></td></tr>` : ""}<tr class="click" data-open="${esc(r.key)}"><td>${esc(gameWhen(r.date, { player: r.player }))}</td><td><b>${esc(r.name || "")}</b>${inTeam(r.player)} ${r.src}</td><td>${esc(STAT_KA[r.stat] || r.stat)}</td>
       <td>${pill(`${r.outlook === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(r.line)}${o ? ` · ${o}` : ""}`, r.outlook === "over" ? "good" : "bad")}</td><td>${r.r?.stage ? `${stagePill(r.r)}${handLine(r.r)}` : r.bet?.placed ? (r.src === "🧪" ? "🧪 საცდელი" : r.bet?.tier === "low" ? "🎯 დაიდო <small class=\"muted\">(დაბალი)</small>" : "🎯 დაიდო") : `<small class="muted">${esc(r.bet?.why_not || "არა")}</small>`}</td><td>${edgeTxt(r.bet)}</td></tr>`; }).join("")}
     </tbody></table></div></div>`;
 }
@@ -1390,8 +1392,9 @@ function betLog(bets, src) {
   const list = bets.filter((b) => (src === "all" || b.source === src) && b.placed);
   const title = src === "all" ? "🗂 ყველა სატესტო ფსონი <small class=\"muted\" style=\"font-weight:400\">👁 = ჩემი სიგნალი · 💡 = ტვინის შეთავაზება</small>" : src === "signal" ? "🗂 ჩემი სიგნალების სატესტო ფსონები" : "🗂 ტვინის შეთავაზებების სატესტო ფსონები";
   if (!list.length) return `<div class="card mt"><h2>${title}</h2><p class="muted" style="margin:0">ჯერ ფსონი არ დადებულა.</p></div>`;
-  const done = list.filter((b) => b.result === "won" || b.result === "lost"), w = done.filter((b) => b.result === "won").length;
-  const units = list.reduce((a, b) => a + (+b.profit || 0), 0), open = list.filter((b) => !b.result).length;
+  const force = list.filter((b) => b.strategy !== "brain_early");   // 🖐 23:00 copies of the same picks are counted apart below
+  const done = force.filter((b) => b.result === "won" || b.result === "lost"), w = done.filter((b) => b.result === "won").length;
+  const units = force.reduce((a, b) => a + (+b.profit || 0), 0), open = force.filter((b) => !b.result).length;
   // 🖐 his bet / 🤖 the final one / before 19.12 one bet that was never changed: counted apart, they are often the same pick
   const kind = (b) => (b.strategy === "brain_early" ? "🖐" : b.details?.stage ? "🤖" : "");
   const part = (k) => { const l = list.filter((b) => kind(b) === k), d = l.filter((b) => b.result === "won" || b.result === "lost"), v = d.filter((b) => b.result === "won").length, u = l.reduce((a, b) => a + (+b.profit || 0), 0);
@@ -1400,14 +1403,14 @@ function betLog(bets, src) {
   return `<div class="card mt"><h2>${title} <small class="muted" style="font-weight:400">ფულის გარეშე, 1 ერთეული თითოზე · ✓ ${w} / ✗ ${done.length - w}${done.length ? ` (${Math.round(100 * w / done.length)}%)` : ""} · <span class="${units >= 0 ? "up" : "down"}">${units >= 0 ? "+" : ""}${units.toFixed(2)} ერთ.</span>${open ? ` · ${open} ელოდება შედეგს` : ""}</small></h2>${kinds}
     <div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>სტატისტიკა</th><th>ფსონი</th><th class="num">კოეფ.</th><th class="num">ტვინის შანსი</th><th class="num">ფაქტი</th><th>შედეგი</th><th class="num">ერთ.</th></tr></thead><tbody>
     ${list.map((b) => { const r = RES_KA[b.result], p = b.details?.brain_prob ?? b.model_prob;
-      return `<tr><td>${esc(gameWhen(b.game_date, { player: b.player_id }))}</td><td>${src === "all" ? (b.source === "signal" ? "👁 " : "💡 ") : ""}${kind(b)} <b>${esc(b.name)}</b>${b.strategy === "brain_lean" ? " 🧪" : b.strategy === "brain_doubt" ? ' <small class="muted">(საეჭვო)</small>' : b.details?.tier === "low" ? ' <small class="muted">(დაბალი)</small>' : ""}</td><td>${esc(STAT_KA[b.stat] || b.stat)}</td>
+      return `<tr><td>${esc(gameWhen(b.game_date, { player: b.player_id }))}</td><td>${src === "all" ? (b.source === "signal" ? "👁 " : "💡 ") : ""}${kind(b)} <b>${esc(b.name)}</b>${inTeam(b.player_id, b.team_id)}${b.strategy === "brain_lean" ? " 🧪" : b.strategy === "brain_doubt" ? ' <small class="muted">(საეჭვო)</small>' : b.details?.tier === "low" ? ' <small class="muted">(დაბალი)</small>' : ""}</td><td>${esc(STAT_KA[b.stat] || b.stat)}</td>
         <td>${pill(`${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)}`, b.side === "over" ? "good" : "bad")}</td><td class="num">${esc(decOdds(b.odds))}</td><td class="num">${p != null ? pct(p, 0) : "–"}</td>
         <td class="num">${b.actual != null ? `<b>${num(b.actual, 0)}</b>${b.actual_minutes != null ? ` <small class="minl">${num(b.actual_minutes, 0)}min</small>` : ""}` : "–"}</td><td>${r ? pill(r[0], r[1]) : '<span class="muted">⏳ ელოდება</span>'}</td><td class="num ${+b.profit > 0 ? "up" : +b.profit < 0 ? "down" : ""}">${b.profit != null ? (+b.profit > 0 ? "+" : "") + (+b.profit).toFixed(2) : ""}</td></tr>`; }).join("")}
     </tbody></table></div></div>`;
 }
 /* full card in the modal; after an action the page reloads and the same card opens again */
 let wReopen = null;
-function openWatch(key, full) {
+function openWatch(key, full, again = () => { wReopen = key; $("#modal").hidden = true; watchView(); }) {
   if (!full[key]) return;
   modal(full[key]());
   if (full[key].t) fillAvgChart($("#modal-body"), full[key].t);
@@ -1416,7 +1419,7 @@ function openWatch(key, full) {
       : { player: x.player_id, date: x.next_game_date || x.proposal_date, r: x.result || {}, stat: x.stat, outlook: x.outlook, name: x.name }); }
   if (full[key].px) { const x = full[key].px, root = $("#modal-body");
     api(`/api/player/${x.player_id}`).then((d) => fillPlayerTop(root, d, x.stat, { stat: x.stat, win: 3, sigDay: null, line: x.line })).catch((e) => { const pt = root.querySelector(".ptop"); if (pt) pt.innerHTML = `<p class="muted">${esc(e.message)}</p>`; }); }
-  const mb = $("#modal-body"), again = () => { wReopen = key; $("#modal").hidden = true; watchView(); };
+  const mb = $("#modal-body");
   mb.querySelectorAll("details.fold").forEach((el) => el.addEventListener("toggle", () => { el.open ? wOpen.add(el.dataset.k) : wOpen.delete(el.dataset.k); }));
   bindAlertActions(mb, again);
   bindChat(mb);
@@ -1545,10 +1548,10 @@ async function strategiesView() {
     ${booksBox(d.bets)}
     ${plChart(by, names)}
     <div class="card mt"><h2>დღევანდელი ფსონები <small class="muted" style="font-weight:400">${open.length}</small></h2>${open.length ? `<div class="table-wrap"><table><thead><tr><th>მოთამაშე</th><th>სტრატეგია</th><th>ფსონი</th><th class="num">მოლოდინი</th><th class="num">მოდელი</th><th class="num">ბაზარი</th><th class="num">უპირატ.</th><th>რატომ</th></tr></thead><tbody>
-      ${open.map((r) => `<tr class="click" data-player="${esc(r.player_id)}"><td><b>${esc(r.player_name)}</b> <small class="muted">${esc(gameWhen(r.game_date, { game: r.game_id }))}</small></td><td>${esc((STRAT[r.strategy]?.[0] || r.strategy))}</td><td>${betCell(r)}</td><td class="num">${num(r.expected)}</td><td class="num">${pct(r.model_prob, 0)}</td><td class="num">${pct(r.fair_prob, 0)}</td><td class="num up">${pct(r.edge, 1)}</td><td class="muted" style="font-size:12.5px">${r.strategy === "reversion" ? `საშუალო ${num(r.details?.baseline)} → ბოლო: ${(r.details?.values || []).map((v) => num(v, 0)).join(" · ")}` : ["fibonacci", "compensation", "compensation_inj"].includes(r.strategy) ? fibCell(r) : whyCell(r)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">${smode === "live" ? "დღეს ღია ფსონი არ არის. ახლები 15:00-ზე ჩნდება." : "ღია ფსონი არ არის"}</div>`}</div>
+      ${open.map((r) => `<tr class="click" data-player="${esc(r.player_id)}"><td><b>${esc(r.player_name)}</b>${inTeam(r.player_id, r.team_id)} <small class="muted">· ${esc(gameWhen(r.game_date, { game: r.game_id }))}</small></td><td>${esc((STRAT[r.strategy]?.[0] || r.strategy))}</td><td>${betCell(r)}</td><td class="num">${num(r.expected)}</td><td class="num">${pct(r.model_prob, 0)}</td><td class="num">${pct(r.fair_prob, 0)}</td><td class="num up">${pct(r.edge, 1)}</td><td class="muted" style="font-size:12.5px">${r.strategy === "reversion" ? `საშუალო ${num(r.details?.baseline)} → ბოლო: ${(r.details?.values || []).map((v) => num(v, 0)).join(" · ")}` : ["fibonacci", "compensation", "compensation_inj"].includes(r.strategy) ? fibCell(r) : whyCell(r)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">${smode === "live" ? "დღეს ღია ფსონი არ არის. ახლები 15:00-ზე ჩნდება." : "ღია ფსონი არ არის"}</div>`}</div>
     <div class="card mt"><div class="toolbar" style="justify-content:space-between"><h2 style="margin:0">დახურული ფსონები</h2><div class="chips">${[["all", "ყველა"], ...names.filter((k) => k !== "control").map((k) => [k, STRAT[k][0]]), ["filtered", "🧠 გაფილტრული"]].map(([k, l]) => `<button class="chip sm ${k === sfilter ? "on" : ""}" data-f="${k}">${esc(l)}</button>`).join("")}</div></div>
       ${settled.length ? `<div class="table-wrap mt"><table><thead><tr><th>თარიღი</th><th>მოთამაშე</th><th>სტრატეგია</th><th>ფსონი</th><th class="num">შედეგი</th><th></th><th class="num">ერთ.</th><th>${sfilter === "filtered" ? "რატომ გაიფილტრა" : "დეტალი"}</th></tr></thead><tbody>
-      ${settled.map((r) => `<tr class="click" data-player="${esc(r.player_id)}"><td class="muted">${esc(gameWhen(r.game_date, { game: r.game_id }))}</td><td><b>${esc(r.player_name)}</b></td><td>${esc((STRAT[r.strategy]?.[0] || r.strategy))}</td><td>${betCell(r)}</td><td class="num">${actCell(r)}</td><td>${pill(...RES[r.result])}</td><td class="num ${sclass(r.profit)}">${r.placed ? units(r.profit) : `<span class="muted">(${units(r.profit)})</span>`}</td><td class="muted" style="font-size:12.5px">${whyCell(r) || (r.details?.baseline != null ? `საშუალო ${num(r.details.baseline)}` : "")}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">ჯერ არაფერია დახურული</div>`}</div>`;
+      ${settled.map((r) => `<tr class="click" data-player="${esc(r.player_id)}"><td class="muted">${esc(gameWhen(r.game_date, { game: r.game_id }))}</td><td><b>${esc(r.player_name)}</b>${inTeam(r.player_id, r.team_id)}</td><td>${esc((STRAT[r.strategy]?.[0] || r.strategy))}</td><td>${betCell(r)}</td><td class="num">${actCell(r)}</td><td>${pill(...RES[r.result])}</td><td class="num ${sclass(r.profit)}">${r.placed ? units(r.profit) : `<span class="muted">(${units(r.profit)})</span>`}</td><td class="muted" style="font-size:12.5px">${whyCell(r) || (r.details?.baseline != null ? `საშუალო ${num(r.details.baseline)}` : "")}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">ჯერ არაფერია დახურული</div>`}</div>`;
   view.querySelectorAll("[data-m]").forEach((b) => (b.onclick = () => { smode = b.dataset.m; strategiesView(); }));
   view.querySelectorAll("[data-f]").forEach((b) => (b.onclick = () => { sfilter = b.dataset.f; strategiesView(); }));
   view.querySelectorAll("tr[data-player]").forEach((tr) => (tr.onclick = () => openPlayer(tr.dataset.player)));
@@ -1688,11 +1691,11 @@ async function courtiqView() {
       ${top.length ? `<div class="table-wrap"><table><thead><tr><th>მოთამაშე</th><th>მხარე</th><th class="num">მოლოდინი</th><th class="num">მოდელი</th><th class="num">ბაზარი</th><th class="num">EV</th><th>სტატუსი</th></tr></thead><tbody>
       ${top.map((r) => `<tr class="click" data-player="${esc(r.pid)}"><td>${r.shortlisted ? "⭐ " : ""}<b>${esc(r.name)}</b> <small class="muted">${esc(r.team)} – ${esc(r.opp)} · ${esc(geTip(r.start))}</small></td><td>${ciqBet(r)}</td><td class="num">${num(r.mu)}</td><td class="num">${pct(r.raw, 0)}</td><td class="num">${pct(r.market, 0)}</td><td class="num ${sclass(r.ev)}">${pct(r.ev, 1)}</td><td class="muted" style="font-size:12.5px">${r.eligible ? "შესაფერისია" : esc(CIQ_REASON[r.reason] || (r.books < 3 ? "3-ზე ნაკლები ბუკმეკერი" : "ზღვარს ვერ აღწევს"))}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">კანდიდატი არ არის</div>`}` : `<div class="empty">ჯერ არ გაშვებულა</div>`}</div>
     <div class="card mt"><h2>დახურული ფსონები</h2>${done.length ? `<div class="table-wrap"><table><thead><tr><th>მატჩი</th><th>მოთამაშე</th><th>ფსონი</th><th class="num">შედეგი</th><th></th><th class="num">ერთ.</th></tr></thead><tbody>
-      ${done.map((r) => `<tr class="click" data-player="${esc(r.player_id)}"><td class="muted">${esc(geTip(r.tip_off))}</td><td><b>${esc(r.player_name)}</b></td><td>${ciqBet(r)}</td><td class="num">${actCell(r)}</td><td>${pill(...RES[r.result])}</td><td class="num ${sclass(r.profit)}">${units(r.profit)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">ჯერ არაფერია დახურული</div>`}</div>`;
+      ${done.map((r) => `<tr class="click" data-player="${esc(r.player_id)}"><td class="muted">${esc(geTip(r.tip_off))}</td><td><b>${esc(r.player_name)}</b> <small class="muted">${esc(r.team || "")}</small></td><td>${ciqBet(r)}</td><td class="num">${actCell(r)}</td><td>${pill(...RES[r.result])}</td><td class="num ${sclass(r.profit)}">${units(r.profit)}</td></tr>`).join("")}</tbody></table></div>` : `<div class="empty">ჯერ არაფერია დახურული</div>`}</div>`;
   view.querySelectorAll("tr[data-player]").forEach((tr) => (tr.onclick = () => openPlayer(tr.dataset.player)));
 }
 
-const ROUTES = { "": overview, games: gamesView, players: playersView, predictions: predictionsView, lines: linesView, alerts: alertsView, watch: watchView, strategies: strategiesView, courtiq: courtiqView, scores: scoresView, system: systemView };
+const ROUTES = { "": overview, games: gamesView, players: playersView, predictions: predictionsView, lines: linesView, alerts: alertsView, watch: watchView, strategies: strategiesView, courtiq: courtiqView, scores: scoresView, bets: betsView, system: systemView };
 async function route() {
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
   const params = Object.fromEntries(new URLSearchParams(qs || ""));
