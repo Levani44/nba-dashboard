@@ -676,7 +676,7 @@ function integrityBar(r, late) {
 const STAGE_KA = { prelim: ["🕒 წინასწარი ვარაუდი", "mute"], confident: ["🟢 არაფერს ველოდებით", "good"], waiting: ["⏳ ცნობას ელოდება", "warn"],
   doubtful: ["⚠️ საეჭვოა, ფსონი არ არის", "mute"], recheck: ["🔄 თავიდან ფიქრობს", "warn"], final_yes: ["🤖 საბოლოო ფსონი", "good"], final_no: ["🤖 საბოლოო: ფსონი არ არის", "mute"] };
 const sideLine = (b) => `${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)}`;
-const stagePill = (r) => { const s = STAGE_KA[r?.stage?.state]; return s ? pill(s[0], s[1]) : ""; };
+const stagePill = (r) => { const s = r?.stage?.state === "doubtful" && r.stage.kind === "doubt" ? ["⚠️ საეჭვოა, სატესტო ფსონი ცალკე ჯგუფში იდება", "warn"] : STAGE_KA[r?.stage?.state]; return s ? pill(s[0], s[1]) : ""; };
 function handLine(r) {
   const h = r?.early;
   if (!h) return "";

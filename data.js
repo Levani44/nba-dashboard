@@ -424,6 +424,20 @@ async function brainBetLog() {
     source: b.details?.source || (mine.has(b.player_id + "|" + b.stat) ? "signal" : "proposal") }));
 }
 
+/* what the brain wrote about the bets still ahead (only the few fields bets.js needs, the full answers are big) */
+async function betInfo(bets) {
+  if (!bets.length) return;
+  const f = "id,player_id,outlook,line,next_game_date,waiting_on:result->waiting_on,plan:result->plan,risks:result->risks,conflict:result->>conflict,expects_starter:result->expects_starter", from = bets.map((b) => b.game_date).sort()[0];
+  const [pr, an, tr] = await Promise.all([sb("brain_proposals", { select: f + ",stat", status: "eq.ok", next_game_date: `gte.${from}`, order: "id.desc" }).catch(() => []),
+    sb("tracked_analysis", { select: f + ",tracked_id", status: "eq.ok", next_game_date: `gte.${from}`, order: "id.desc" }).catch(() => []),
+    sb("tracked_signals", { select: "id,stat" }).catch(() => [])]);
+  const stat = Object.fromEntries(tr.map((r) => [r.id, r.stat])), sig = an.map((x) => ({ ...x, stat: stat[x.tracked_id] }));
+  for (const b of bets) {
+    const l = (b.source === "signal" ? [...sig, ...pr] : [...pr, ...sig]).filter((x) => x.player_id === b.player_id && x.stat === b.stat && x.next_game_date === b.game_date);
+    b.info = l.find((x) => x.outlook === b.side && Number(x.line) === Number(b.line)) || l.find((x) => x.outlook === b.side) || null;
+  }
+}
+
 /* 🎯 #/bets (bets.js): the brain's bets, the bets on teams, and the open bets of the rule-based strategies and CourtIQ */
 async function betsPage() {
   const [gs, t, p] = await Promise.all([games(), teams(), players()]);   // first: they fill the tip-off index
@@ -433,6 +447,7 @@ async function betsPage() {
     sb("paper_bets", { select: "id,strategy,game_id,game_date,player_id,player_name,team_id,stat,side,line,odds", mode: "eq.live", placed: "eq.true", result: "is.null",
       strategy: "not.in.(control,brain,brain_lean,brain_early,brain_doubt,brain_t_analysis,brain_t_20min,brain_t_change)", order: "game_date.asc" }).catch(() => []),
     apiCourtiq().then((d) => d.picks.filter((r) => !r.result)).catch(() => [])]);
+  await betInfo(bets.filter((b) => !b.result && b.game_date >= todayET()));
   const team = [...spreads, ...totals].filter((b) => b.result !== "void").map((b) => ({ ...b, et_date: etDate(b.game_date) }));
   const named = (b) => ({ ...b, name: p[b.player_id]?.full_name || b.player_name, team: b.ciq ? b.team : t[b.team_id || p[b.player_id]?.team_id]?.abbreviation || "" });
   return { today: todayET(), bets, team, teams: t, games: byId(gs), auto: [...auto, ...ciq.map((r) => ({ ...r, ciq: true, stat: CIQ_TO_STAT[r.stat] || r.stat }))].map(named) };

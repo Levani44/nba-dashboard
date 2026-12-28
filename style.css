@@ -464,6 +464,14 @@ tr.grow.g0 td { color: var(--good); }
 .bt-go { color: var(--accent); font-size: 18px; }
 .bt-p { display: flex; align-items: center; gap: 8px; }
 .bt-p .pill { font-size: 18px; font-weight: 700; padding: 3px 12px; }
+.bt-st { position: relative; }
+.bt-row .bt-ask { color: var(--accent); text-decoration: underline; }
+.bt-tip { display: none; position: absolute; right: 0; top: calc(100% + 4px); z-index: 50; width: min(420px, 80vw); padding: 12px 14px; border-radius: 10px; background: var(--panel); border: 1px solid var(--line); box-shadow: 0 8px 28px rgba(0,0,0,.35); font-size: 13px; line-height: 1.45; }
+@media (hover: hover) { .bt-st:hover .bt-tip { display: block; } }
+.bt-dq + .bt-dq { margin-top: 8px; }
+.bt-dq p { margin: 2px 0 0; }
+.bt-dq ul { margin: 2px 0 0; padding-left: 18px; }
+.bt-dq li + li { margin-top: 3px; }
 .bt-note { margin: 10px 0 0; }
 .bt-why { grid-column: 1 / -1; background: var(--panel-2); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; line-height: 1.5; cursor: auto; }
 .bt-row.bt-t { grid-template-columns: minmax(150px, .8fr) minmax(220px, 2fr) auto 14px; padding: 8px; }

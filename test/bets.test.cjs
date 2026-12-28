@@ -1,7 +1,7 @@
 "use strict";
 /* one row per pick on #/bets, and the same night total as the Telegram morning message */
 const assert = require("node:assert/strict"), test = require("node:test");
-const { betNights, betSum, betBand, betNeed, betWhy } = require("../bets.js");
+const { betNights, betSum, betBand, betNeed, betWhy, betDoubt } = require("../bets.js");
 const NOW = Date.parse("2026-12-28T22:00:00Z"), tips = { old: "2026-12-28T00:30:00Z", next: "2026-12-29T00:30:00Z" };
 let id = 0;
 const b = (o) => ({ id: ++id, player_id: "1", stat: "points", side: "under", line: 11.5, odds: "-110", placed: true, skip_reasons: [], result: null, profit: null,
@@ -48,4 +48,20 @@ test("the two percents in plain words", () => {
   assert.match(betWhy(62, 66, 1.51), /62-ჯერ მოვა.*66-ჯერ მაინც.*დაახლოებით 64 ლარს წავაგებდით/);
   assert.match(betWhy(55, 44, 2.25), /დაახლოებით 238 ლარს მოვიგებდით/);
   assert.match(betWhy(50, 50, 2.01), /ნულზე გავალთ/);
+});
+
+test("waiting for news is not cancelled", () => {
+  const [n] = run([b({ game_date: "2026-12-28", placed: false, skip_reasons: [{ text: "ველოდები, ითამაშებს თუ არა Grayson Allen" }] })]);
+  assert.deepEqual([n.rows[0].state, betSum(n.rows).wait, betSum(n.rows).n], ["wait", 1, 0]);
+  assert.equal(run([b({ game_date: "2026-12-28", placed: false, skip_reasons: [{ text: "ახალი ამბავი: Al Horford არ ითამაშებს. ტვინი თავიდან ფიქრობს" }] })])[0].rows[0].state, "wait");
+});
+test("a doubtful bet says why, what is open and what each outcome does", () => {
+  const one = (info, state = "doubt") => betDoubt({ state, why: "ველოდები", b: { name: "Rudy Gobert", side: "over", details: { why: "ორივე მხარეს არის არგუმენტი" }, info } }, () => "07:10");
+  const l = one({ waiting_on: [], plan: [], expects_starter: true, risks: [{ what: "დრო შეიძლება შემცირდეს", chance_pct: 20, effect: "მოლოდინი დაეცემა" }] });
+  assert.deepEqual(l.map((x) => x[0]), ["რატომ არის საეჭვო", "რა ირკვევა", "რა შეცვლის ფსონს", "რისკები"]);
+  assert.match(l[2][1][0], /07:10-ზე დაიდება/);
+  assert.match(l[2][1][1], /სასტარტო ხუთეულში არ აღმოჩნდა/);
+  const w = one({ waiting_on: ["A B"], plan: [{ if: { "A B": "out" }, outlook: "over" }, { if: { "A B": "plays" }, outlook: "skip" }] }, "wait");
+  assert.match(w[2][1].join(" "), /A B არ ითამაშებს: ფსონი რჩება.*A B ითამაშებს: ფსონი აღარ იქნება/);
+  assert.deepEqual(betDoubt({ state: "pending", b: {} }), []);
 });
