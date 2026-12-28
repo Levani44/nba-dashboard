@@ -447,7 +447,7 @@ tr.grow.g0 td { color: var(--good); }
 .bt-night h2 { font-size: 16px; margin: 0 0 4px; }
 .bt-h { font-size: 13.5px; margin: 14px 0 6px; }
 .bt-h small { font-weight: 400; }
-.bt-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1.1fr) minmax(0, 1.4fr) minmax(0, .9fr) 14px; gap: 12px; align-items: center; padding: 10px 8px; border-top: 1px solid var(--line); }
+.bt-row { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, 1.3fr) minmax(0, .9fr) 14px; gap: 12px; align-items: center; padding: 10px 8px; border-top: 1px solid var(--line); }
 .bt-row.click { cursor: pointer; }
 .bt-row.click:hover, .bt-row.click:focus-visible { background: var(--panel-2); outline: none; }
 .bt-row.off { opacity: .72; }
