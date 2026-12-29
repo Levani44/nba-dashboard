@@ -38,7 +38,7 @@ function scCard(g, d) {
   const fin = g.final_home != null, h = scTeam(d, g.home_team_id), a = scTeam(d, g.away_team_id);
   const wp = scN(g.home_win_prob), row = (t, our, dk, real, p) => `<tr><td><span class="team"><img src="${esc(t.logo_url)}" alt="" loading="lazy"><b>${esc(t.abbreviation)}</b></span></td>
     <td class="num sc-our">${scPts(our)}</td><td class="num">${dk == null ? "–" : scPts(dk)}</td>${fin ? `<td class="num"><b>${real}</b></td>` : `<td class="num muted">${p == null ? "–" : pct(p, 0)}</td>`}</tr>`;
-  const outs = [[a, g.away_team_id], [h, g.home_team_id]].map(([t, id]) => { const o = g.out_players?.[id] || []; return o.length ? `${esc(t.abbreviation)}: ${o.slice(0, 3).map((x) => esc(x.name)).join(", ")}${o.length > 3 ? ` და კიდევ ${o.length - 3}` : ""}` : ""; }).filter(Boolean);
+  const outs = [[a, g.away_team_id], [h, g.home_team_id]].map(([t, id]) => { const o = g.out_players?.[id] || []; return o.length ? `${esc(t.abbreviation)}: ${scOutNames(g, id)}` : ""; }).filter(Boolean);
   return `<div class="card click sc-card" data-sc="${esc(g.game_id)}">
     <div class="sc-top"><b>${esc(a.abbreviation)} – ${esc(h.abbreviation)}</b><span class="muted">${geTip(g.game_date)}</span></div>
     <table class="sc-t"><thead><tr><th>გუნდი</th><th class="num">ჩვენ</th><th class="num">DraftKings</th><th class="num">${fin ? "შედეგი" : "მოგების შანსი"}</th></tr></thead><tbody>
@@ -46,7 +46,7 @@ function scCard(g, d) {
       <tr><td>ტოტალი</td><td class="num sc-our">${scPts(g.our_total)}</td><td class="num">${scPts(g.dk_total)}</td><td class="num">${fin ? `<b>${g.final_home + g.final_away}</b>` : ""}</td></tr>
       <tr><td>ვინ რამდენით</td><td class="num sc-our">${scMargin(g, d, g.our_margin)}</td><td class="num">${scLineM(g, d, g.dk_home_spread)}</td><td class="num">${fin ? `<b>${scMargin(g, d, g.final_home - g.final_away)}</b>` : ""}</td></tr></tbody></table>
     ${scCardBets(g, d)}${scOther(g, d)}<p class="sc-say">${scSay(g, d)}</p>
-    ${outs.length ? `<p class="muted sc-out">🩹 სავარაუდოდ აკლიათ: ${outs.join(" · ")}</p>` : ""}
+    ${outs.length ? `<p class="muted sc-out">🩹 სავარაუდოდ აკლიათ: ${outs.join(" · ")}${g.details?.model ? ". ჩვენი რიცხვი ამას უკვე ითვალისწინებს." : ""}</p>` : ""}
     <div class="more">მეოთხედები და ყველა ხაზი →</div></div>`;
 }
 
@@ -63,8 +63,46 @@ const scCame = (d, b) => { const x = b.p == null || b.key === "win" ? null : d.b
 /* the checked chance is the main number, the one straight from our score stands small beside it */
 const scChance = (b) => (b.pc == null ? pct(b.p, 0) : `${pct(b.pc, 0)}<br><small class="muted">ჩვენი რიცხვით ${pct(b.p, 0)}</small>`);
 const scResPill = (b) => (b.result ? pill(...RES[b.result]) : "");
-/* our number does not subtract missing players: say so when a team misses three or more who normally play 15+ minutes */
+/* who is out and what it does to our number (agents/score_model.py, 2026-12-29): points his team loses against a night when he plays */
+const scAbsent = (g, id) => g.details?.absent?.[id] || [];
+function scOutNames(g, id) {
+  const eff = Object.fromEntries(scAbsent(g, id).map((x) => [x.name, x.margin])), o = g.out_players?.[id] || [];
+  return o.slice(0, 3).map((x) => `${esc(x.name)}${eff[x.name] ? ` (${sgn(eff[x.name])} ქულა)` : ""}`).join(", ") + (o.length > 3 ? ` და კიდევ ${o.length - 3}` : "");
+}
+const SC_WHY = [["strength", "გუნდების ძალა ამ სეზონში"], ["home", "საკუთარი მოედანი"], ["lineup", "ვინ თამაშობს და ვინ აკლია"], ["rest", "დასვენება"]];
+function scWhyHtml(g, d) {
+  const w = g.details?.why; if (!w) return "";
+  const v1 = g.details.v1, fin = g.final_home != null;
+  const abs = [g.away_team_id, g.home_team_id].flatMap((id) => scAbsent(g, id).map((x) => `<tr><td>${esc(x.name)} <small class="muted">${esc(scTeam(d, id).abbreviation)}</small></td><td class="num">${sgn(x.margin)}</td><td class="num">${sgn(x.total)}</td></tr>`));
+  return `<h3>რატომ გამოვიდა ეს რიცხვი</h3><div class="table-wrap sc-w"><table><thead><tr><th>რა ითვლება</th><th class="num">ვის სასარგებლოდ და რამდენი ქულით</th></tr></thead><tbody>
+    ${SC_WHY.map(([k, l]) => `<tr><td>${l}</td><td class="num">${Math.abs(w[k]) < 0.05 ? "არავის" : scMargin(g, d, w[k])}</td></tr>`).join("")}<tr class="sc-top1"><td><b>ჯამში</b></td><td class="num sc-our">${scMargin(g, d, g.our_margin)}</td></tr></tbody></table></div>
+    ${abs.length ? `<h3>ვინ აკლია და რას ცვლის</h3><div class="table-wrap sc-w"><table><thead><tr><th>მოთამაშე</th><th class="num">მისი გუნდის ანგარიშში</th><th class="num">მატჩის ტოტალში</th></tr></thead><tbody>${abs.join("")}</tbody></table></div>
+    <p class="muted sc-p">მინუს 2 ნიშნავს, რომ მის გარეშე გუნდს 2 ქულით უარეს შედეგს ველით, ვიდრე მასთან ერთად. პლუსი ნიშნავს, რომ უმისოდ გუნდი ამ სეზონებში უარესად არ თამაშობდა. ვინც დიდი ხანია არ თამაშობს, აქ არ წერია, რადგან გუნდის ბოლო შედეგები უკვე უმისოდ არის.</p>` : ""}
+    ${v1 ? `<p class="muted sc-p">ძველი გათვლა ${fin ? "იყო" : "ამ მატჩზე არის"}: ${num(v1.away, 0)} – ${num(v1.home, 0)}.</p>` : ""}`;
+}
+/* old and new calculation on the same finished games: details.v1 / details.v2 stand beside the number that was shown */
+function scOldNew(d) {
+  const rows = d.preds.filter((g) => g.final_home != null && g.dk_total != null && g.dk_home_spread != null).map((g) => {
+    const cur = { home: scN(g.our_home_pts), away: scN(g.our_away_pts) }, x = g.details || {};
+    return { g, o: x.model ? x.v1 : cur, n: x.model ? cur : x.v2 }; }).filter((x) => x.o && x.n);
+  if (!rows.length) return "";
+  const dk = (g) => ({ home: (g.dk_total - g.dk_home_spread) / 2, away: (+g.dk_total + +g.dk_home_spread) / 2 }), m = (f) => scAvg(rows.map(f));
+  const cols = [(x) => x.o, (x) => x.n, (x) => dk(x.g)], R = [["ტოტალი", (p, g) => Math.abs(p.home + p.away - g.final_home - g.final_away)], ["სხვაობა (ფორა)", (p, g) => Math.abs(p.home - p.away - g.final_home + g.final_away)],
+    ["გუნდის ქულები", (p, g) => (Math.abs(p.home - g.final_home) + Math.abs(p.away - g.final_away)) / 2]];
+  const win = cols.map((c) => m((x) => ((c(x).home > c(x).away) === (x.g.final_home > x.g.final_away) ? 1 : 0)));
+  const was = (g) => { const v = g.details?.v1; return !v ? g : { ...g, our_home_pts: v.home, our_away_pts: v.away, our_total: v.home + v.away, our_margin: v.home - v.away, periods: v.periods || g.periods }; };
+  const keep = new Set(rows.map((x) => x.g.game_id)), top = (sb) => sbRecord(sb, (g) => keep.has(g.game_id)).top, t1 = top(sbBuild(d.preds.map(was), d.betLines || [], [])), t2 = top(d.bets);
+  return `<div class="card mt" id="sc-oldnew"><h2>ძველი და ახალი გათვლა</h2>
+    <p class="muted sc-p">29 დეკემბრიდან ქულებს ახალი წესით ვითვლით. თითო მოთამაშეზე ვიცით, რამდენი ქულით აუმჯობესებს გუნდს შეტევაში და დაცვაში, და ვაჯამებთ მათ, ვინც ამაღამ თამაშობს. ასევე ვითვლით, რამდენად ძლიერ მეტოქეებთან ითამაშა გუნდმა და რამდენი ისვენა. ამ ცხრილში ერთი და იგივე ${rows.length} მატჩია, საშუალო ცდომილება ქულებში.</p>
+    <div class="table-wrap sc-w mt"><table><thead><tr><th>რას ვადარებთ</th><th class="num">ძველი</th><th class="num">ახალი</th><th class="num">DraftKings</th></tr></thead><tbody>
+    ${R.map(([l, f]) => `<tr><td>${l}</td>${cols.map((c, i) => `<td class="num ${i === 1 ? "sc-our" : ""}">${num(m((x) => f(c(x), x.g)), 2)}</td>`).join("")}</tr>`).join("")}
+    <tr><td>გამარჯვებული სწორად</td>${win.map((v, i) => `<td class="num ${i === 1 ? "sc-our" : ""}">${pct(v, 0)}</td>`).join("")}</tr></tbody></table></div>
+    <p class="muted sc-p">ახალი წესი წინა სამ სეზონზე ვასწავლეთ, ამ სეზონის მატჩები მხოლოდ შესამოწმებლად გამოვიყენეთ. წარსულ მატჩებზე ის უკან დაბრუნებით დავითვალეთ და ჩავთვალეთ, რომ მატჩამდე ვიცოდით, ვინ თამაშობდა.</p>
+    ${t1.n && t2.n ? `<p class="sc-p">თითო მატჩზე ერთი ფსონი რომ დაგვედო DraftKings-თან, ძველი გათვლით ${t1.n}-დან ${t1.w} დაჯდებოდა (${pct(t1.pct, 0)}, ${scLari(t1.profit)}), ახლით კი ${t2.n}-დან ${t2.w} (${pct(t2.pct, 0)}, ${scLari(t2.profit)}). ანუ ახალი რიცხვი ანგარიშთან უფრო ახლოსაა, მაგრამ DraftKings-ის ბოლო ხაზთან მოგება ჯერ არ დასტურდება.</p>` : ""}</div>`;
+}
+/* rows of the old calculation did not subtract missing players: say so when a team misses three or more who normally play 15+ minutes */
 function scMissing(g, d) {
+  if (g.details?.model) return "";
   return [g.away_team_id, g.home_team_id].map((t) => [t, (g.out_players?.[t] || []).filter((x) => x.pct >= 60 && x.minutes >= 15).length]).filter(([, n]) => n >= 3)
     .map(([t, n]) => `<p class="sc-out">⚠️ ${esc(scTeam(d, t).abbreviation)}-ს აკლია ${n} მოთამაშე, რომლებიც ჩვეულებრივ 15 წუთზე მეტს თამაშობენ. ჩვენი რიცხვი მათ არყოფნას არ ითვალისწინებს, ამიტომ აქ ჩვენი შანსი შეიძლება ძალიან არაზუსტი იყოს.</p>`).join("");
 }
@@ -85,7 +123,9 @@ function scRecordHtml(d) {
     ${r.games ? `<div class="table-wrap sc-w mt"><table>${head("ფსონის სახე")}<tbody>${r.top.n ? tr("<b>თითო მატჩზე ერთი, ყველაზე მაღალი შანსით</b>", r.top, "sc-top1") : ""}${r.rows.filter((x) => x.n).map((x) => tr(x.label, x)).join("")}</tbody></table></div>
     <p class="muted sc-p">${r.games} მატჩი. დაახლოებით 1.90 კოეფიციენტზე ნულზე დასარჩენად ფსონების 53% უნდა დაჯდეს. გამარჯვებულზე კოეფიციენტი უფრო დაბალია, ამიტომ იქ მეტი უნდა დაჯდეს. ${scPart === "new" ? "ახალი თამაშები ჯერ ცოტაა, ამიტომ დასკვნისთვის ადრეა." : "წარსული თამაშები უკან დაბრუნებით არის დათვლილი, თუმცა თითოეულზე მხოლოდ მატჩამდე ცნობილი მონაცემებია გამოყენებული. ერთი სახის ფსონი კარგად შეიძლება შემთხვევითაც გამოჩნდეს, რადგან ბევრი სახე ერთად შევამოწმეთ. ნამდვილი შემოწმება ახალი თამაშებია."}</p>` : `<div class="empty">აქ ჯერ დასრულებული თამაში არ არის.</div>`}
     <div class="grid sc-two mt"><div><h3>მართლდება თუ არა ჩვენი შანსი</h3><div class="table-wrap sc-w"><table>${head("რა შანსს ვწერდით")}<tbody>${d.bets.bands.map((x) => tr(x.label, x)).join("")}</tbody></table></div>
-      <p class="muted sc-p">ყველა დასრულებული მატჩი, გამარჯვებულზე ფსონების გარდა. შანსს ვითვლით იმით, რამდენით ვცდებოდით მანამდე ჩატარებულ მატჩებზე, ამიტომ სეზონის პირველ მატჩებზე შანსი არ წერია. ეს ცხრილი აჩვენებს შანსს გასწორებამდე. ბარათებზე მთავარი რიცხვი უკვე გასწორებულია: ყოველ ღამე ვითვლით, ჩვენი რიცხვის ხაზიდან დაშორება რამდენად ხშირად იგებდა აქამდე, და შანსს ამის მიხედვით ვწერთ.</p></div>
+      <p class="muted sc-p">ყველა დასრულებული მატჩი, გამარჯვებულზე ფსონების გარდა. შანსს ვითვლით იმით, რამდენით ვცდებოდით მანამდე ჩატარებულ მატჩებზე, ამიტომ სეზონის პირველ მატჩებზე შანსი არ წერია. ეს ცხრილი აჩვენებს შანსს გასწორებამდე.</p>
+      <div class="table-wrap sc-w mt"><table>${head("გასწორებული შანსი")}<tbody>${d.bets.checked.map((x) => tr(x.label, x)).join("")}</tbody></table></div>
+      <p class="muted sc-p">ბარათებზე მთავარი რიცხვი გასწორებული შანსია: ვითვლით, ჩვენი რიცხვის ხაზიდან დაშორება აქამდე რამდენად ხშირად იგებდა. ათვლა წინა ორი სეზონის დაახლოებით 2150 მატჩიდან იწყება და ყოველ ღამე ამ სეზონის ფსონებით სწორდება.</p></div>
       <div><h3>ახალი თამაშები სხვადასხვა ბუკმეიკერთან</h3>${nw.books.length ? `<div class="table-wrap sc-w"><table>${head("ბუკმეიკერი")}<tbody>${nw.books.map((x) => tr(`${esc(x.book)}${x.spreadOnly ? ` <small class="muted">მხოლოდ ფორა</small>` : ""}`, x)).join("")}</tbody></table></div>
       <p class="muted sc-p">თითო ბუკმეიკერთან ვიღებთ მის საკუთარ ხაზს. Pinnacle და bet365 OddsPapi-დან მოდის, FanDuel, BetMGM და დანარჩენები კი The Odds API-დან. მათი ხაზები 26 დეკემბრამდე მატჩებზე არ გვაქვს.</p>` : `<div class="empty">ჯერ არ არის</div>`}</div></div></div>`;
 }
@@ -137,14 +177,15 @@ function scBets(d) {
   const live = d.spreadBets.filter((b) => b.mode === "live" && b.result !== "void"), start = live.map((b) => b.game_date).sort()[0] || SC_NEW;
   const f = d.preds.filter((g) => g.final_home != null && g.dk_home_spread != null), old = f.filter((g) => g.game_date < start), now = f.filter((g) => g.game_date >= start);
   const dogs = (l) => l.filter((g) => Math.abs(g.dk_home_spread) >= 7).map((g) => scSpreadBet(g, Number(g.dk_home_spread) > 0));
-  const rule = old.filter((g) => Math.abs(g.spread_gap) >= 4).map((g) => scSpreadBet(g, Number(g.spread_gap) > 0));
+  const gap = (g) => (g.details?.v1 ? g.details.v1.home - g.details.v1.away + Number(g.dk_home_spread) : Number(g.spread_gap));   // this test stays on the old calculation
+  const rule = old.filter((g) => Math.abs(gap(g)) >= 4).map((g) => scSpreadBet(g, gap(g) > 0));
   const tb = (k) => d.totalBets.filter((b) => b.strategy === k), q = (k, m) => scRec(tb(k).filter((b) => b.mode === m)), openT = (k) => tb(k).filter((b) => b.mode === "live" && !b.result);
   const box = (t, txt, a, b, extra = "") => `<div class="card"><h2>${t}</h2><p class="muted sc-p">${txt}</p>${scRecHtml("ახალი თამაშები", a)}${scRecHtml("წარსული თამაშები", b)}${extra}</div>`;
   const openS = live.filter((b) => !b.result);
   const nm = (b) => `${esc(scTeam(d, b.away_team_id).abbreviation)} – ${esc(scTeam(d, b.home_team_id).abbreviation)}`;
   const lst = (xs, fn) => (xs.length ? `<p class="sc-p">ღია ფსონები:<br>${xs.map(fn).join("<br>")}</p>` : "");
   return `<h2 class="wgh">სატესტო ფსონები <small class="muted">რეალური ფული არ იდება, თითო ფსონი 1 ერთეულია</small></h2><div class="grid sc-bets">
-    ${box("ფორა ჩვენი გათვლით", "სატესტო ფსონი იდება, როცა ჩვენი სხვაობა DraftKings-ის ფორას 4 ქულით ან მეტით შორდება.", scRec(live), scRec(rule), lst(openS, (b) => `${nm(b)}: <b>${esc(scTeam(d, b.pick === "home" ? b.home_team_id : b.away_team_id).abbreviation)} ${sgn((b.pick === "home" ? 1 : -1) * b.home_spread)}</b> · ${Number(b.odds_dec).toFixed(2)}`))}
+    ${box("ფორა ჩვენი გათვლით", "სატესტო ფსონი იდება, როცა ჩვენი სხვაობა DraftKings-ის ფორას 4 ქულით ან მეტით შორდება. ეს ტესტი ძველი გათვლით გრძელდება, რომ შუა გზაზე წესი არ შეიცვალოს.", scRec(live), scRec(rule), lst(openS, (b) => `${nm(b)}: <b>${esc(scTeam(d, b.pick === "home" ? b.home_team_id : b.away_team_id).abbreviation)} ${sgn((b.pick === "home" ? 1 : -1) * b.home_spread)}</b> · ${Number(b.odds_dec).toFixed(2)}`))}
     ${box("შესადარებლად: ყოველთვის სუსტი გუნდი", "აქ ჩვენი გათვლა საერთოდ არ მონაწილეობს: ყოველთვის ვიღებთ გუნდს, რომელსაც 7 ქულით ან მეტით წაგებას უწინასწარმეტყველებენ. თუ ესეც ასევე იგებს, წინა წესის მოგება ჩვენი გათვლის დამსახურება არ არის.", scRec(dogs(now)), scRec(dogs(old)))}
     ${box("1-ლი მეოთხედის ნაკლები", "ყველა თამაშზე ვიღებთ პირველი მეოთხედის ტოტალის ნაკლებს, DraftKings-ის ხაზითა და კოეფიციენტით. წარსულში ეს კარგად ჩანდა, მაგრამ დაახლოებით 10 სახის ხაზიდან ამოვარჩიეთ, ამიტომ მხოლოდ ახალი თამაშების შედეგი გვეტყვის, მართლა მუშაობს თუ არა. წინა ორ სეზონში ნაკლები თითქმის ნახევარჯერ იგებდა (733 თამაში, 51%), ანუ იქ ეს არ დადასტურდა.", q("q1_under", "live"), q("q1_under", "backtest"), lst(openT("q1_under"), (b) => `${nm(b)}: <b>ნაკლები ${num(b.line)}</b> · ${Number(b.odds_dec).toFixed(2)}`))}
     ${box("მე-4 მეოთხედის ფორა", "ზოგი გუნდი მე-4 მეოთხედში უკეთ თამაშობს, ვიდრე დანარჩენ თამაშში, ზოგი უარესად. როცა ორ გუნდს შორის ეს განსხვავება 1 ქულა ან მეტია, უკეთესის მხარეს ვდებთ მე-4 მეოთხედის ფორაზე, DraftKings-ის კოეფიციენტით, მატჩის დაწყებამდე. ამ სეზონში კარგად ჩანდა, მაგრამ სამ წინა სეზონზე შევამოწმეთ და იქ ეს ჩვევა აღარ განმეორდა. ამიტომ წარსული მოგება დიდი ალბათობით შემთხვევითია. ვტოვებთ მხოლოდ სატესტოდ.", q("q4_spread", "live"), q("q4_spread", "backtest"), lst(openT("q4_spread"), (b) => `${nm(b)}: <b>${esc(scTeam(d, b.side === "home" ? b.home_team_id : b.away_team_id).abbreviation)} ${sgn(+b.line)}</b> · ${Number(b.odds_dec).toFixed(2)}`))}
@@ -158,10 +199,11 @@ async function scoresView() {
   const part = done.filter((g) => scPart === "all" || (scPart === "new") === (g.mode === "live")), miss = scMiss(part, d), w = scWinner(part);
   const arch = scMore ? done : done.slice(0, 15), who = (c) => (c === "ours" ? pill("ჩვენ", "good") : c === "market" ? pill("DraftKings", "mute") : c ? pill("თანაბრად", "mute") : "–");
   view.innerHTML = `
-    <div class="head"><div><h1>ქულების პროგნოზი</h1><p class="sub">რამდენ ქულას დააგროვებს თითო გუნდი: მთელ მატჩში, ნახევრებში და მეოთხედებში. რიცხვს თვითონ ვითვლით, ბუკმეკერის ხაზი კი გვერდით გვიწერია შესადარებლად და ჩვენს რიცხვს არ ცვლის. თითო მატჩზე ისიც წერია, რომელი ფსონი გამოდის ჩვენი რიცხვიდან და რა შანსი აქვს.</p></div></div>
+    <div class="head"><div><h1>ქულების პროგნოზი</h1><p class="sub">რამდენ ქულას დააგროვებს თითო გუნდი: მთელ მატჩში, ნახევრებში და მეოთხედებში. რიცხვს თვითონ ვითვლით, ვინ თამაშობს და ვინ აკლია, რიცხვში უკვე შედის. ბუკმეკერის ხაზი გვერდით გვიწერია შესადარებლად და ჩვენს რიცხვს არ ცვლის. თითო მატჩზე ისიც წერია, რომელი ფსონი გამოდის ჩვენი რიცხვიდან და რა შანსი აქვს.</p></div></div>
     ${scTopLine(d)}
     <h2 class="wgh" style="margin-top:0">მომდევნო მატჩები <small class="muted">${up.length ? `${up.length} მატჩი · გათვლა ${geTip(up.map((g) => g.made_at).sort().at(-1))}` : ""}</small></h2>
     ${up.length ? `<div class="grid sc-grid">${up.map((g) => scCard(g, d)).join("")}</div>` : `<div class="card empty">მომდევნო მატჩების გათვლა ჯერ არ არის. ახალი გათვლა 15:00-ზე კეთდება.</div>`}
+    ${scOldNew(d)}
     ${scRecordHtml(d)}
     <div class="card mt"><div class="toolbar" style="justify-content:space-between"><h2 style="margin:0">საშუალოდ რამდენი ქულით ვცდებით</h2>${scChips()}</div>
       ${part.length ? `<div class="table-wrap mt"><table><thead><tr><th>რას ვადარებთ</th><th class="num">ჩვენი ცდომილება</th><th class="num">DraftKings-ის</th><th class="num">ჩვენ უფრო ახლოს</th></tr></thead><tbody>
@@ -202,7 +244,7 @@ async function openScore(id) {
       <div class="t"><img src="${esc(h.logo_url)}" alt=""><div>${esc(h.abbreviation)}</div></div></div>
     <p class="sub" style="text-align:center">${geTip(g.game_date)} · ${fin ? `დასრულდა${otTag(g.periods_played)}, ჩვენი პროგნოზი იყო ${num(g.our_away_pts, 0)} – ${num(g.our_home_pts, 0)}` : "ჩვენი სავარაუდო ანგარიში"}</p>
     <p>${fin ? "მატჩამდე ასე ვფიქრობდით: " : ""}${scSay(g, d)} ${g.home_win_prob != null ? `${esc(scShort(h))}-ის მოგების შანსი ჩვენი გათვლით ${pct(g.home_win_prob, 0)}-ია.` : ""}</p>
-    ${scGameBets(g, d)}
+    ${scGameBets(g, d)}${scWhyHtml(g, d)}
     <h3>მთელი მატჩი</h3><div class="table-wrap sc-w"><table><thead><tr>${head}</tr></thead><tbody>
       ${tr(`${esc(a.abbreviation)} ქულები`, scPts(g.our_away_pts), (b) => (b === "DraftKings" && !ln(b, "full", "away", "total") ? num(g.dk_away_pts) : tot(ln(b, "full", "away", "total"))), g.final_away)}
       ${tr(`${esc(h.abbreviation)} ქულები`, scPts(g.our_home_pts), (b) => (b === "DraftKings" && !ln(b, "full", "home", "total") ? num(g.dk_home_pts) : tot(ln(b, "full", "home", "total"))), g.final_home)}
@@ -214,7 +256,7 @@ async function openScore(id) {
       ${SC_PER.map(([p, l]) => tr(p[0] === "h" ? `<b>${l}</b>` : l, scPts(ourP(p)), (b) => tot(ln(b, p, "game", "total")), realP(p))).join("")}</tbody></table></div>
     <h3>თითო გუნდი მეოთხედებში</h3><div class="table-wrap sc-w"><table><thead><tr><th></th><th class="num">${esc(a.abbreviation)}: ჩვენ</th><th class="num">DraftKings</th>${fin ? `<th class="num">შედეგი</th>` : ""}<th class="num">${esc(h.abbreviation)}: ჩვენ</th><th class="num">DraftKings</th>${fin ? `<th class="num">შედეგი</th>` : ""}</tr></thead><tbody>
       ${SC_PER.map(([p, l]) => `<tr><td>${p[0] === "h" ? `<b>${l}</b>` : l}</td>${["away", "home"].map((s) => `<td class="num sc-our">${scPts(ourP(p, s))}</td><td class="num">${tot(ln("DraftKings", p, s, "total"))}</td>${fin ? `<td class="num"><b>${realP(p, s) ?? "–"}</b></td>` : ""}`).join("")}</tr>`).join("")}</tbody></table></div>
-    ${outs ? `<h3>სავარაუდოდ აკლიათ</h3>${outs}<p class="muted sc-p">ეს ინფორმაციისთვისაა. შევამოწმეთ და არმყოფი მოთამაშეების გამოკლებამ ჩვენი რიცხვი უფრო ზუსტი ვერ გახადა, ამიტომ გათვლას არ ცვლის.</p>` : ""}
+    ${outs ? `<h3>სავარაუდოდ აკლიათ</h3>${outs}<p class="muted sc-p">${g.details?.model ? "ჩვენი რიცხვი ამას უკვე ითვალისწინებს. ვისზეც ჯერ გაურკვეველია, იმდენად ვთვლით, რამდენი შანსიცაა, რომ ითამაშოს." : "ეს ინფორმაციისთვისაა, ძველი გათვლა არმყოფებს არ აკლებდა."}</p>` : ""}
     ${bets.length ? `<h3>სატესტო ფსონები ამ მატჩზე</h3>${bets.map(([t, b]) => `<p class="sc-p">${t} ${b.result ? pill(...(b.result === "void" ? ["გაუქმდა", "mute"] : RES[b.result])) : pill("ღიაა", "info")}</p>`).join("")}` : ""}
     <p class="muted sc-p">ხაზის გვერდით პატარა რიცხვები კოეფიციენტებია: მეტი / ნაკლები. მოგების სტრიქონში ბუკმეკერებთან კოეფიციენტებია, ჩვენთან კი შანსი.${times.length ? ` ხაზების დრო: ${times.join(", ")}.` : ""}${fin ? " დასრულებულ წარსულ მატჩებზე მე-2, მე-3 და მე-4 მეოთხედისა და მეორე ნახევრის ხაზი პირველი გამოქვეყნებული ხაზია." : ""} მეორე ნახევრის შედეგში დამატებითი დროც ითვლება, როგორც ბუკმეკერებთან.</p>`);
 }

@@ -836,7 +836,7 @@ async function scores() {
   ]);
   const up = preds.filter((g) => g.final_home == null).map((g) => g.game_id);
   const fullLines = up.length ? await cached("sc_full", () => sb("game_period_lines", { select: "id,game_id,provider,market,line,fetched_at", game_id: `in.(${up.join(",")})`, period: "eq.full", scope: "eq.game", kind: "eq.last" }), 60000) : [];
-  return { preds, periodTotals, totalBets, spreadBets, fullLines, teams: t, bets: sbBuild(preds, betLines, bookSpreads) };
+  return { preds, periodTotals, totalBets, spreadBets, fullLines, teams: t, betLines, bets: sbBuild(preds, betLines, bookSpreads) };
 }
 const scoreLines = (gid) => sb("game_period_lines", { select: "*", game_id: `eq.${gid}` });
 

@@ -34,5 +34,6 @@ test("checked chance: learned from earlier nights only, near 50% when our distan
   const gs = Array.from({ length: 160 }, (_, i) => game(i, i % 2 ? { final_home: 115, final_away: 105 } : { final_home: 122, final_away: 110 }));   // our over wins every second night
   const b = (l) => S.sbBuild(l, [], []).games["1150"].dk.find((x) => x.key === "total");
   assert.ok(b(gs).pc >= 0.5 - 1e-6 && b(gs).pc < b(gs).p); assert.equal(b(gs).pc, b(gs.map((g, i) => (i >= 150 ? { ...g, final_home: 150 } : g))).pc);
-  assert.equal(S.sbBuild(gs, [], []).games["1045"].dk[0].pc, null);
+  const e = S.sbBuild(gs, [], []).games["1045"].dk[0];   // few own bets yet: the start measured on two earlier seasons
+  assert.ok(e.pc > 0.5 && e.pc < e.p); assert.equal(S.sbBuild(gs, [], []).checked.length, 3);
 });

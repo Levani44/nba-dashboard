@@ -13,12 +13,14 @@ const SB_KINDS = [   // key, group in the record table, period, whose points
 const SB_GROUPS = [["total", "ტოტალი"], ["spread", "ფორა"], ["win", "გამარჯვებული"], ["team", "გუნდის ქულები"], ["h1_total", "1-ლი ნახევრის ტოტალი"], ["h1_spread", "1-ლი ნახევრის ფორა"],
   ["h1_team", "გუნდის ქულები 1-ელ ნახევარში"], ["q1_total", "1-ლი მეოთხედის ტოტალი"], ["q1_spread", "1-ლი მეოთხედის ფორა"], ["q1_team", "გუნდის ქულები 1-ელ მეოთხედში"]];
 const SB_BANDS = [[0.5, "50–55%"], [0.55, "55–60%"], [0.6, "60–65%"], [0.65, "65% და მეტი"]];
+const SB_CHECKED = [[0.5, "50–52%"], [0.52, "52–54%"], [0.54, "54% და მეტი"]];   // bands of the checked chance
 const SB_MIN = 40;        // games needed before a chance is stated
 const SB_FRESH_H = 6;     // an older quote is shown but never chosen: the price has probably moved
 /* Checked chance (2026-12-28, shown beside the unchanged one): the stated chance grows with the distance between our number and the line. How much of
    that distance really pays is measured on our own finished bets of EARLIER nights: k = 1 means "all of it", 0 = "nothing".
-   k is the value that explains won / lost best, starting from 1 (SB_K_PRIOR). Tested walk-forward on 2311 past bets. */
-const SB_KS = Array.from({ length: 31 }, (_, i) => i / 20), SB_K_PRIOR = 0.7, SB_K_MIN = 150;
+   k is the value that explains won / lost best. It starts from 0.3 +- 0.15, measured on 4 300 totals and spreads of the seasons
+   2024-25 and 2025-26 (2026-12-29, before: from 1), and moves with this season's own bets. */
+const SB_KS = Array.from({ length: 31 }, (_, i) => i / 20), SB_K_START = 0.3, SB_K_PRIOR = 0.15;
 const sbNum = (v) => (v == null || v === "" || isNaN(v) ? null : Number(v));
 const sbDec = (o) => { const s = String(o ?? "").trim().toUpperCase(), v = /^EV(EN)?$/.test(s) ? 100 : sbNum(s); return v == null ? null : Math.abs(v) < 100 ? v : v > 0 ? 1 + v / 100 : 1 + 100 / -v; };
 function sbPhi(z) {   // normal distribution function (Abramowitz-Stegun 7.1.26)
@@ -86,10 +88,10 @@ function sbBuild(preds, lines, spreads, now = Date.now()) {
   for (const l of lines) (L[l.game_id] ||= []).push(l);
   for (const s of spreads) (S[s.game_id] ||= []).push(s);
   const day = (g) => new Date(new Date(g.game_date) - 10 * 36e5).toISOString().slice(0, 10);   // one US game night
-  const sum = {}, games = {}, wait = [], seen = [], ll = SB_KS.map((k) => -(((k - 1) / SB_K_PRIOR) ** 2) / 2); let nk = 0;
+  const sum = {}, games = {}, wait = [], seen = [], ll = SB_KS.map((k) => -(((k - SB_K_START) / SB_K_PRIOR) ** 2) / 2); 
   const flush = (d) => { while (wait.length && wait[0].d < d) { const x = wait.shift(), s = (sum[x.gr] ||= { n: 0, q: 0 }); s.n++; s.q += x.e * x.e; }
-    while (seen.length && seen[0].d < d) { const b = seen.shift(); nk++; SB_KS.forEach((k, i) => { const p = sbPhi(k * b.z); ll[i] += Math.log(b.won ? p : 1 - p); }); } };
-  const kNow = () => (nk < SB_K_MIN ? null : SB_KS[ll.indexOf(Math.max(...ll))]);
+    while (seen.length && seen[0].d < d) { const b = seen.shift(); SB_KS.forEach((k, i) => { const p = sbPhi(k * b.z); ll[i] += Math.log(b.won ? p : 1 - p); }); } };
+  const kNow = () => SB_KS[ll.indexOf(Math.max(...ll))];
   for (const g of [...preds].sort((a, b) => a.game_date.localeCompare(b.game_date) || a.game_id.localeCompare(b.game_id))) {
     const d = day(g); flush(d);
     const kk = kNow(), quotes = sbQuotes(g, L[g.game_id], S[g.game_id]), all = [], dk = [], best = [], fin = g.final_home != null;
@@ -107,7 +109,8 @@ function sbBuild(preds, lines, spreads, now = Date.now()) {
   }
   const done = Object.values(games).filter((x) => x.g.final_home != null);
   const bands = SB_BANDS.map(([, label], i) => ({ label, ...sbSum(done.flatMap((x) => x.dk.filter((b) => b.p != null && b.key !== "win" && sbBand(b.p) === i))) }));
-  return { games, done, bands, k: kNow() };
+  const checked = SB_CHECKED.map(([lo, label], i) => ({ label, ...sbSum(done.flatMap((x) => x.dk.filter((b) => b.pc != null && b.key !== "win" && b.pc >= lo && b.pc < (SB_CHECKED[i + 1]?.[0] ?? 2)))) }));
+  return { games, done, bands, checked, k: kNow() };
 }
 /* the record table for one part of the games */
 function sbRecord(sb, keep) {
