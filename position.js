@@ -47,10 +47,12 @@ function position(c) {
   const add = (cond, res, tone, note = "") => rows.push({ cond, res, tone, note });
   const T30 = c.at(30), T20 = c.at(20), doubt = r.stage.kind === "doubt" && ["doubtful", "final_no"].includes(st);
   let head;
-  if (b.placed || st === "final_yes") {
+  if (b.placed) {
     head = "ბოლო შემოწმება გაიარა და ფსონი დადებულია.";
     add(`თუ ${name} ან სხვა მნიშვნელოვანი მოთამაშე ბოლო წუთებში გამოაკლდა`, "ფსონი შეიძლება გაუქმდეს", "warn");
-  } else if (st === "final_no" && !doubt) { head = `ფსონი არ იდება. ${dot(r.stage.text)}.`; }
+  } else if (["final_yes", "final_no", "doubtful"].includes(st) && !doubt) {   // stopped: no plan and no "in the game" part for a bet that does not exist
+    out.inGame = []; head = `${st === "doubtful" ? "ახლა ფსონი არ იდება" : "ფსონი არ იდება"}. ${dot(st === "final_yes" ? b.why_not : r.stage.text) || "მიზეზი ჩაწერილი არ არის"}.`;
+  }
   else {
     const waiting = st === "waiting" && waits.length;
     head = waiting ? `ჯერ უცნობია, ${waits.length > 1 ? "ითამაშებენ" : "ითამაშებს"} თუ არა ${waits.join(", ")}. პასუხს დაახლოებით ${T30}-ზე ველოდებით.`

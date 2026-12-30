@@ -41,6 +41,10 @@ test("placed, started and no-bet cards never promise a bet", () => {
   assert.equal(run(base(), { now: TIP + 1 }).next, null);
   assert.equal(run(base(), { now: TIP + 1 }).inGame.length, 0);
   assert.equal(run({ ...base(), stage: { state: "final_no", text: "ხაზი შეიცვალა" } }).next.rows.length, 0);
+  const off = run({ ...base(), stage: { state: "doubtful", text: "ხაზი შეიცვალა (3.5 → 4.5) და არჩევანი აზრს კარგავს" } });
+  assert.match(off.next.head, /^ახლა ფსონი არ იდება\. ხაზი შეიცვალა/);
+  assert.deepEqual([off.next.rows.length, off.inGame.length], [0, 0]);
+  assert.match(run({ ...base(), stage: { state: "doubtful", kind: "doubt" } }).next.head, /სატესტო ფსონია.*03:40/);
   assert.equal(run(base(), { outlook: "skip" }), null);
 });
 test("risk direction from the brain's own words, unknown stays unknown", () => {
