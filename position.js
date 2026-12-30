@@ -65,7 +65,7 @@ function verdict(c) {
   if (["final_yes", "final_no", "doubtful"].includes(st) && !doubt) { out.title = st === "doubtful" ? "ახლა არ ვდებთ" : "არ ვდებთ"; add(`${noDot(st === "final_yes" ? b.why_not : r.stage.text) || "მიზეზი ჩაწერილი არ არის"}.`); return out; }
   const wait = st === "waiting" ? r.waiting_on || [] : [], plan = wait.length ? (r.plan || []).filter((x) => x && x.if) : [], info = (n) => (c.play ? c.play(n) : null);
   // the cases of the plan with their chance (two open players: the chances are multiplied)
-  const cases = plan.map((x) => { const q = Object.entries(x.if).map(([n, v]) => { const a = info(n); return a ? (v === "out" ? 1 - a.play : a.play) : null; });
+  const cases = plan.map((x) => { const q = Object.entries(x.if).map(([n, v]) => { const a = info(n); const y = a && Math.round(a.play * 100) / 100; return a ? (v === "out" ? 1 - y : y) : null; });   // rounded first, so that the two cases add up to 100
     return { x, q: q.some((v) => v == null) ? null : q.reduce((a, v) => a * v, 1) }; }).sort((a, z) => (z.q ?? 0) - (a.q ?? 0));
   out.cases = cases.map(({ x, q }) => ({ cond: Object.entries(x.if).map(([n, v]) => `${n} ${v === "out" ? "არ ითამაშებს" : "ითამაშებს"}`).join(" და "), pct: pct(q),
     res: x.outlook === "skip" ? "არ ვდებთ" : pickTxt(x.outlook), tone: x.outlook === "skip" ? "mute" : x.outlook === "over" ? "good" : "bad",
