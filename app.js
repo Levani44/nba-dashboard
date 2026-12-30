@@ -767,7 +767,7 @@ function bindChat(root) {
 /* what this game taught the brain (agents/lessons.py) */
 const lessonLine = (r) => (r?.lesson ? `<p class="review">📚 გაკვეთილი: ${esc(r.lesson)}</p>` : "");
 /* a bet that is still to be placed is not a refused bet (Levan 2026-12-31: outside "decided", at the bottom "not placed because ...") */
-const notYet = (b) => (/დაიდება$/.test(b.why_not || "") ? "მხარე არჩეულია, ფსონი მატჩამდე დაახლოებით 30 წუთით ადრე დაიდება, როცა სასტარტო ხუთეულები ცნობილი გახდება" : /^ველოდები/.test(b.why_not || "") ? `ფსონი ჯერ არ დადებულა: ${esc(b.why_not)}` : "");
+const notYet = (b) => (/^საბოლოო ფსონი .*დაიდება$/.test(b.why_not || "") ? "მხარე არჩეულია, ფსონი მატჩამდე დაახლოებით 30 წუთით ადრე დაიდება, როცა სასტარტო ხუთეულები ცნობილი გახდება" : /^ველოდები|დაიდება$/.test(b.why_not || "") ? `ფსონი ჯერ არ დადებულა: ${esc(b.why_not)}` : "");
 /* the brain's paper bet (agents/brain_bets.py) */
 function brainBet(r, dedupe = false) {
   const b = r.bet;
