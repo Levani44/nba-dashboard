@@ -232,6 +232,7 @@ async function scoresView() {
     ${up.length ? `<div class="grid sc-grid">${up.map((g) => scCard(g, d)).join("")}</div>` : `<div class="card empty">მომდევნო მატჩების გათვლა ჯერ არ არის. ახალი გათვლა 15:00-ზე კეთდება.</div>`}
     ${scOldNew(d)}
     ${scRecordHtml(d)}
+    ${tsMainHtml(d)}
     ${scHalfHtml(d)}
     <div class="card mt"><div class="toolbar" style="justify-content:space-between"><h2 style="margin:0">საშუალოდ რამდენი ქულით ვცდებით</h2>${scChips()}</div>
       ${part.length ? `<div class="table-wrap mt"><table><thead><tr><th>რას ვადარებთ</th><th class="num">ჩვენი ცდომილება</th><th class="num">DraftKings-ის</th><th class="num">ჩვენ უფრო ახლოს</th></tr></thead><tbody>
@@ -284,7 +285,9 @@ async function openScore(id) {
       ${SC_PER.map(([p, l]) => tr(p[0] === "h" ? `<b>${l}</b>` : l, scPts(ourP(p)), (b) => tot(ln(b, p, "game", "total")), realP(p))).join("")}</tbody></table></div>
     ${scHalfGame(g, d)}<h3>თითო გუნდი მეოთხედებში</h3><div class="table-wrap sc-w"><table><thead><tr><th></th><th class="num">${esc(a.abbreviation)}: ჩვენ</th><th class="num">DraftKings</th>${fin ? `<th class="num">შედეგი</th>` : ""}<th class="num">${esc(h.abbreviation)}: ჩვენ</th><th class="num">DraftKings</th>${fin ? `<th class="num">შედეგი</th>` : ""}</tr></thead><tbody>
       ${SC_PER.map(([p, l]) => `<tr><td>${p[0] === "h" ? `<b>${l}</b>` : l}</td>${["away", "home"].map((s) => `<td class="num sc-our">${scPts(ourP(p, s))}</td><td class="num">${tot(ln("DraftKings", p, s, "total"))}</td>${fin ? `<td class="num"><b>${realP(p, s) ?? "–"}</b></td>` : ""}`).join("")}</tr>`).join("")}</tbody></table></div>
+    ${tsGameHtml(g, d)}
     ${outs ? `<h3>სავარაუდოდ აკლიათ</h3>${outs}<p class="muted sc-p">${g.details?.model ? "ჩვენი რიცხვი ამას უკვე ითვალისწინებს. ვისზეც ჯერ გაურკვეველია, იმდენად ვთვლით, რამდენი შანსიცაა, რომ ითამაშოს." : "ეს ინფორმაციისთვისაა, ძველი გათვლა არმყოფებს არ აკლებდა."}</p>` : ""}
     ${bets.length ? `<h3>სატესტო ფსონები ამ მატჩზე</h3>${bets.map(([t, b]) => `<p class="sc-p">${t} ${b.result ? pill(...(b.result === "void" ? ["გაუქმდა", "mute"] : RES[b.result])) : pill("ღიაა", "info")}</p>`).join("")}` : ""}
     <p class="muted sc-p">ხაზის გვერდით პატარა რიცხვები კოეფიციენტებია: მეტი / ნაკლები. მოგების სტრიქონში ბუკმეკერებთან კოეფიციენტებია, ჩვენთან კი შანსი.${times.length ? ` ხაზების დრო: ${times.join(", ")}.` : ""}${fin ? " დასრულებულ წარსულ მატჩებზე მე-2, მე-3 და მე-4 მეოთხედისა და მეორე ნახევრის ხაზი პირველი გამოქვეყნებული ხაზია." : ""} მეორე ნახევრის შედეგში დამატებითი დროც ითვლება, როგორც ბუკმეკერებთან.</p>`);
+  tsBind(g, d);
 }
