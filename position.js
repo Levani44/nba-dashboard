@@ -53,6 +53,8 @@ function position(c) {
    -> { title, tone, lines: [text], cases: [{ cond, pct, res, tone, note }], others: [{ name, pct, text }], foot } | null */
 function verdict(c) {
   const r = c.r || {}, side = c.outlook, b = r.bet || {}, st = r.stage?.state, p = r.prob ?? b.prob;
+  if (side === "skip") return { title: isOver(c) ? "ამ მატჩზე ფსონი არ გვქონდა" : "არ ვდებთ", tone: "mute", cases: [], others: [], foot: "",
+    lines: [r.stage?.text, r.bet_reason].filter(Boolean).slice(-1).map((x) => `${noDot(x)}.`) };   // the brain's own reason, else the stage text
   if (!isSide(side) || !st || c.graded) return null;
   const pickTxt = (o, l = c.line) => `${o === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${l != null ? Number(l) : ""}`.trim(), mine = pickTxt(side);
   const pct = (x) => (x == null ? null : Math.round(x * 100)), name = c.name || "მოთამაშე", out = { title: "", tone: "mute", lines: [], cases: [], others: [], foot: "" };

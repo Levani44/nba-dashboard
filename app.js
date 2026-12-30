@@ -1075,6 +1075,7 @@ function gameChips(t, isMin, max = 5) {
   return games.map((g) => g.dnp ? `<span class="gchip">${missTag("OUT", g.date, g.reason)}</span>`
     : `<span class="gchip ${g.result === "over" ? "ov" : g.result === "under" ? "un" : ""}" title="${esc(gameWhen(g.date, { player: t.player_id }))} ${g.home ? "" : "@ "}${esc(g.opp || "")}${g.line != null ? ` · ხაზი ${num(g.line)}` : ""}"><b>${num(g.value, 0)}</b>${!isMin && g.minutes != null ? ` <small class="minl">${num(g.minutes, 0)}min</small>` : ""}${g.result === "over" ? " ▲" : g.result === "under" ? " ▼" : ""}</span>`).join("");
 }
+const noSide = (c) => (verdict(c) ? "<!-- no side: only the conclusion on top -->" : "");
 const PTOP = `<div class="ptop"><p class="muted">იტვირთება…</p></div>`;
 /* with a conclusion on top the rest is folded (nothing was removed); without one the card stays as it was */
 const foldIf = (on, key, title, html) => (on ? `<div class="folds v2">${fold(key, title, html)}</div>` : html);
@@ -1092,7 +1093,7 @@ function watchFull(t, opt = {}) {
   const nb = t.obs.filter((o) => o.notable && o.kind !== "game" && o.kind !== "missed");
   const lineNow = f.next_line || (a.prop ? { line: a.prop.line, date: a.prop.game_date } : null);
   const cmts = a.comments || [];
-  const pa = an ? posArgs({ r, outlook: an.outlook, line: an.line, name: a.name || det.player_name, player: t.player_id, date: an.next_game_date, grade: an.grade }) : null, pos = pa ? positionBox(pa) : "";
+  const pa = an ? posArgs({ r, outlook: an.outlook, line: an.line, name: a.name || det.player_name, player: t.player_id, date: an.next_game_date, grade: an.grade }) : null, pos = pa ? positionBox(pa) || noSide(pa) : "";
   const followTbl = games.length ? `<div class="table-wrap"><table class="follow"><thead><tr><th>თარიღი</th><th>მეტოქე</th><th class="num">${esc(STAT_KA[t.stat] || t.stat)}</th><th class="num">ბაზრის ხაზი</th><th>ხაზთან</th><th>სიგნალთან</th></tr></thead>
       <tbody>${games.map((g) => `<tr><td>${esc(gameWhen(g.date, { player: t.player_id }))}</td><td>${g.home ? "" : "@ "}${esc(g.opp)}</td>${g.dnp
         ? `<td colspan="4">${missTag("OUT", g.date, g.reason)} <small class="muted">${esc(missReason(g))}</small></td>`
@@ -1147,7 +1148,7 @@ function routeBox(w) {
 }
 function proposalFull(x, opt = {}) {
   const r = x.result || {}, k = `p${x.alert_id}_${x.proposal_date}`;
-  const pa = posArgs({ r, outlook: x.outlook, line: x.line, name: x.name, player: x.player_id, date: x.next_game_date || x.proposal_date, grade: x.grade }), pos = positionBox(pa);
+  const pa = posArgs({ r, outlook: x.outlook, line: x.line, name: x.name, player: x.player_id, date: x.next_game_date || x.proposal_date, grade: x.grade }), pos = positionBox(pa) || noSide(pa);
   const why = x.why_picked && !x.why_picked.route ? `<p class="muted">რატომ აირჩია: ფორმა ხაზს ${esc(x.why_picked.gap_pct)}%-ით შორდება${x.why_picked.minutes_change_pct >= 10 ? `, წუთები ${esc(x.why_picked.minutes_change_pct)}%-ით შეიცვალა` : ""}${x.why_picked.model_edge_pct != null ? `, მოდელის შანსი ბუკმეკერისას ${x.why_picked.model_edge_pct > 0 ? "+" : ""}${esc(x.why_picked.model_edge_pct)}%-ით სცდება` : ""}</p>` : "";
   const body = `<div class="brain">${why}
       ${r.outlook_note ? `<p class="muted">${esc(r.outlook_note)}</p>` : ""}
@@ -1335,14 +1336,15 @@ function miniCard(o) {
     <div class="more">სრულად ›</div></div>`;
 }
 /* one glance: the conclusion, the 23:00 hand bet, the strongest argument for and against; the rest opens on click (Levan 2026-12-31: too much text) */
-const miniPos = (c) => { const v = verdictBox(c, { small: true }), x = v && position(c);
-  return x ? `${v}${handLine(c.r)}${x.pros[0] ? `<p class="hl">✅ <b>${esc(x.pros[0].k)}:</b> ${esc(x.pros[0].text)}</p>` : ""}${x.cons[0] ? `<p class="hl">⚠️ <b>${esc(x.cons[0].k)}:</b> ${esc(x.cons[0].text)}</p>` : ""}` : ""; };
+const miniPos = (c) => { const v = verdictBox(c, { small: true }), x = position(c);
+  if (v && c.outlook === "skip") return v;
+  return x && (v || c.graded) ? `${v}${c.graded ? "" : handLine(c.r)}${x.pros[0] ? `<p class="hl">✅ <b>${esc(x.pros[0].k)}:</b> ${esc(x.pros[0].text)}</p>` : ""}${x.cons[0] ? `<p class="hl">⚠️ <b>${esc(x.cons[0].k)}:</b> ${esc(x.cons[0].text)}</p>` : ""}` : ""; };
 function watchMini(t) {
   /* the old (pre-2026-12-16) card's short info, without the long brain texts / table / journal (those open on click) */
   const a = t.alert || {}, det = a.details || {}, f = t.follow_up || {}, games = f.games || [], an = t.analysis, r = an?.result || {};
   const up = t.rule === "above_avg_streak", st = TRACK[t.auto_status] || [t.auto_status, "mute"], isMin = t.stat === "minutes";
   const lineNow = f.next_line || (a.prop ? { line: a.prop.line, date: a.prop.game_date } : null), nc = (a.comments || []).length;
-  const pa = an && !GRADE[an.grade] ? posArgs({ r, outlook: an.outlook, line: an.line, name: a.name || det.player_name, player: t.player_id, date: an.next_game_date, grade: an.grade }) : null, short = pa ? miniPos(pa) : "";
+  const pa = an ? posArgs({ r, outlook: an.outlook, line: an.line, name: a.name || det.player_name, player: t.player_id, date: an.next_game_date, grade: an.grade }) : null, short = pa ? miniPos(pa) : "";
   return `<div class="card alert watch wmini" data-open="w${t.id}" title="დააჭირე სრული ინფორმაციისთვის">
     <div class="top"><div class="who">${a.headshot ? `<img class="avatar" src="${esc(a.headshot)}" alt="" loading="lazy">` : ""}
       <div><b>${esc(a.name || det.player_name || t.player_id)}</b><small>${esc(a.team || "")} · ${esc(STAT_KA[t.stat] || t.stat)} · <span title="სიგნალი პირველად გამოჩნდა">📅 სიგნალი ${esc(sigDate(a.created_at))}${a.created_at ? ` (${Math.max(0, Math.floor((Date.now() - new Date(a.created_at)) / 864e5))} დღის წინ)` : ""}</span>${a.mins?.gp != null && a.team_gp ? ` ${availPill(a.mins.gp, a.team_gp)}` : ""} · მონიშნა ${esc(t.added_by || "")} ${fmtDate(t.created_at)}</small></div></div>
@@ -1365,11 +1367,11 @@ function watchMini(t) {
 }
 function proposalMini(x) {
   const r = x.result || {};
-  const short = GRADE[x.grade] ? "" : miniPos(posArgs({ r, outlook: x.outlook, line: x.line, name: x.name, player: x.player_id, date: x.next_game_date || x.proposal_date, grade: x.grade }));
+  const short = miniPos(posArgs({ r, outlook: x.outlook, line: x.line, name: x.name, player: x.player_id, date: x.next_game_date || x.proposal_date, grade: x.grade }));
   return miniCard({ key: `p${x.alert_id}_${x.proposal_date}`, headshot: x.headshot, name: x.name,
     sub: `<b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}${routeTag(x.why_picked)}`,
     pick: `${pickPill(x.outlook, x.line, r.bet)}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + factTxt(x.actual, x.actual_minutes), GRADE[x.grade][1])}` : ""}${x.expected != null ? `<span>მოლოდინი <b>${num(x.expected)}</b></span>` : ""}`,
-    stage: GRADE[x.grade] ? "" : short || stageBox(r, true),
+    stage: short || (GRADE[x.grade] ? "" : stageBox(r, true)),
     hl: short ? "" : r.headline,
     fc: short ? "" : forecastBlock(r, x.next_game_date || x.proposal_date, x.player_id, x.outlook),
     concl: short ? "" : pConcl(x) });

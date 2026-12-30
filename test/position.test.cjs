@@ -64,7 +64,8 @@ test("placed, started, stopped and no-bet cards never promise a bet", () => {
   const d = say({ ...base(), stage: { state: "doubtful", kind: "doubt" } });
   assert.match(d.title + d.lines.join(" "), /მხოლოდ სატესტოდ.*03:40/);
   assert.equal(say(base(), { graded: true }), null);
-  assert.equal(say(base(), { outlook: "skip" }), null);
+  const no = say({ ...base(), bet_reason: "უპირატესობა არ ჩანს" }, { outlook: "skip" });
+  assert.deepEqual([no.title, no.lines], ["არ ვდებთ", ["უპირატესობა არ ჩანს."]]);
 });
 test("grammar: an object keeps its verb", () => assert.equal(sideWords("მეტი დრო პასების რაოდენობას მეტისკენ სწევს.", "over"), "მეტი დრო პასების რაოდენობას ჩვენი ფსონის სასარგებლოდ სწევს."));
 test("risk direction from the brain's own words, unknown stays unknown", () => {
