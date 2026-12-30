@@ -825,18 +825,19 @@ async function gameSummary(pid, etD) {
 
 /* 🏀 "ქულების პროგნოზი" page (scores.js), Levan 2026-12-26: written by agents/game_predict.py on the PC */
 async function scores() {
-  const [preds, periodTotals, totalBets, spreadBets, t, betLines, bookSpreads] = await Promise.all([
+  const [preds, periodTotals, totalBets, spreadBets, t, betLines, bookSpreads, half] = await Promise.all([
     cached("sc_preds", () => sb("game_predictions", { select: "*" }), 60000),
     cached("sc_per", () => sb("game_period_lines", { select: "id,game_id,period,line", provider: "eq.DraftKings", period: "in.(q1,h1)", scope: "eq.game", market: "eq.total", kind: "eq.last" }), 60000),
     cached("sc_tb", () => sb("game_total_bets", { select: "*", strategy: "in.(q1_under,q4_spread,spread_v2)", order: "game_date.asc" }), 60000),
     cached("sc_sb", () => sb("game_paper_bets", { select: "*", strategy: "eq.spread_margin4", order: "game_date.asc" }), 60000),
     teams(),
-    cached("sc_bl", () => sb("game_period_lines", { select: "id,game_id,provider,period,scope,market,line,odds_a,odds_b,fetched_at", kind: "eq.last", market: "in.(total,spread)", period: "in.(full,h1,q1)" }), 60000),
+    cached("sc_bl", () => sb("game_period_lines", { select: "id,game_id,provider,period,scope,market,line,odds_a,odds_b,fetched_at", kind: "eq.last", market: "in.(total,spread)", period: "in.(full,h1,q1,h2)" }), 60000),
     cached("sc_bs", () => sb("game_lines", { select: "id,game_id,provider,fetched_at,home_spread,home_spread_odds,away_spread_odds", kind: "eq.snap", provider: "neq.DraftKings", game_date: "gte.2026-12-26T06:00:00Z" }), 60000),
+    cached("sc_half", () => sb("game_halftime", { select: "*" }), 60000).catch(() => []),
   ]);
   const up = preds.filter((g) => g.final_home == null).map((g) => g.game_id);
   const fullLines = up.length ? await cached("sc_full", () => sb("game_period_lines", { select: "id,game_id,provider,market,line,fetched_at", game_id: `in.(${up.join(",")})`, period: "eq.full", scope: "eq.game", kind: "eq.last" }), 60000) : [];
-  return { preds, periodTotals, totalBets, spreadBets, fullLines, teams: t, betLines, bets: sbBuild(preds, betLines, bookSpreads) };
+  return { preds, periodTotals, totalBets, spreadBets, fullLines, teams: t, betLines, half: Object.fromEntries(half.map((x) => [x.game_id, x])), bets: sbBuild(preds, betLines, bookSpreads) };
 }
 const scoreLines = (gid) => sb("game_period_lines", { select: "*", game_id: `eq.${gid}` });
 

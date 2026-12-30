@@ -12,6 +12,12 @@ const SB_KINDS = [   // key, group in the record table, period, whose points
   ["q1_total", "q1_total", "q1", "game"], ["q1_spread", "q1_spread", "q1", "spread"], ["q1_away", "q1_team", "q1", "away"], ["q1_home", "q1_team", "q1", "home"]];
 const SB_GROUPS = [["total", "ტოტალი"], ["spread", "ფორა"], ["win", "გამარჯვებული"], ["team", "გუნდის ქულები"], ["h1_total", "1-ლი ნახევრის ტოტალი"], ["h1_spread", "1-ლი ნახევრის ფორა"],
   ["h1_team", "გუნდის ქულები 1-ელ ნახევარში"], ["q1_total", "1-ლი მეოთხედის ტოტალი"], ["q1_spread", "1-ლი მეოთხედის ფორა"], ["q1_team", "გუნდის ქულები 1-ელ მეოთხედში"]];
+/* 2nd half before the game (2026-12-30): counted in its own rows only. It never enters the best bet of a game, the chances or the other totals,
+   because its last line before tip-off is stored only from 2026-12-26 on. */
+const SB_EXTRA = [["h2_total", "h2_total", "h2", "game"], ["h2_spread", "h2_spread", "h2", "spread"], ["h2_away", "h2_team", "h2", "away"], ["h2_home", "h2_team", "h2", "home"]];
+const SB_EXTRA_GROUPS = [["h2_total", "მე-2 ნახევრის ტოტალი"], ["h2_spread", "მე-2 ნახევრის ფორა"], ["h2_team", "გუნდის ქულები მე-2 ნახევარში"]];
+/* the same bets in the seasons 2024-25 and 2025-26 against the lines ESPN keeps (research: team-totals/halves/old.py): bets, share won */
+const SB_BEFORE = { total: [2365, 0.526], spread: [2363, 0.505], team: [744, 0.504], h1_total: [746, 0.517], h1_spread: [953, 0.507], h1_team: [410, 0.524], q1_total: [744, 0.53], q1_spread: [953, 0.486] };
 const SB_BANDS = [[0.5, "50–55%"], [0.55, "55–60%"], [0.6, "60–65%"], [0.65, "65% და მეტი"]];
 const SB_CHECKED = [[0.5, "50–52%"], [0.52, "52–54%"], [0.54, "54% და მეტი"]];   // bands of the checked chance
 const SB_MIN = 40;        // games needed before a chance is stated
@@ -60,7 +66,7 @@ function sbQuotes(g, lines, spreads) {
   add("total", { book: "DraftKings", line: sbNum(g.dk_total), oa: sbNum(g.dk_over_odds), ob: sbNum(g.dk_under_odds), at });
   add("spread", { book: "DraftKings", line: sbNum(g.dk_home_spread), oa: sbNum(g.details?.home_spread_odds), ob: sbNum(g.details?.away_spread_odds), at });
   for (const l of lines || []) {
-    const k = SB_KINDS.find((x) => x[2] === l.period && (l.market === "spread" ? x[3] === "spread" : l.market === "total" && x[3] === l.scope));
+    const k = [...SB_KINDS, ...SB_EXTRA].find((x) => x[2] === l.period && (l.market === "spread" ? x[3] === "spread" : l.market === "total" && x[3] === l.scope));
     if (!k || (l.provider === "DraftKings" && (k[0] === "total" || k[0] === "spread"))) continue;
     add(k[0], { book: l.provider, line: sbNum(l.line), oa: sbNum(l.odds_a), ob: sbNum(l.odds_b), at: l.fetched_at });
   }
@@ -104,8 +110,9 @@ function sbBuild(preds, lines, spreads, now = Date.now()) {
       const o = sbOur(g, k), r = sbReal(g, k); if (fin && o != null && r != null) wait.push({ d, gr: k[1], e: r - o });
     }
     if (fin) for (const b of dk) if (b.z != null && b.result !== "push") seen.push({ d, z: b.z, won: b.result === "won" });
+    const extra = SB_EXTRA.flatMap((k) => (quotes[k[0]] || []).filter((q) => q.book === "DraftKings").map((q) => sbBet(g, k, q, null))).filter(Boolean);
     const win = sbWin(g); if (win) { all.push(win); dk.push(win); best.push(win); }
-    games[g.game_id] = { g, all, dk, best: fin ? dk : best, top: sbTop(fin ? dk : best) };
+    games[g.game_id] = { g, all, dk, extra, best: fin ? dk : best, top: sbTop(fin ? dk : best) };
   }
   const done = Object.values(games).filter((x) => x.g.final_home != null);
   const bands = SB_BANDS.map(([, label], i) => ({ label, ...sbSum(done.flatMap((x) => x.dk.filter((b) => b.p != null && b.key !== "win" && sbBand(b.p) === i))) }));
@@ -116,7 +123,23 @@ function sbBuild(preds, lines, spreads, now = Date.now()) {
 function sbRecord(sb, keep) {
   const xs = sb.done.filter((x) => keep(x.g)), dk = xs.flatMap((x) => x.dk);
   const books = {}; for (const b of xs.flatMap((x) => x.all)) if (b.key !== "win") (books[b.book] ||= []).push(b);
-  return { games: xs.length, rows: SB_GROUPS.map(([k, label]) => ({ key: k, label, ...sbSum(dk.filter((b) => b.group === k)) })), top: sbSum(xs.map((x) => x.top).filter(Boolean)),
+  const ex = xs.flatMap((x) => x.extra);
+  return { games: xs.length, rows: [...SB_GROUPS.map(([k, label]) => ({ key: k, label, before: SB_BEFORE[k], ...sbSum(dk.filter((b) => b.group === k)) })), ...SB_EXTRA_GROUPS.map(([k, label]) => ({ key: k, label, extra: true, ...sbSum(ex.filter((b) => b.group === k)) }))], top: sbSum(xs.map((x) => x.top).filter(Boolean)),
     all: sbSum(dk), books: Object.entries(books).map(([book, bs]) => ({ book, ...sbSum(bs), spreadOnly: bs.every((b) => b.key === "spread") })) };
 }
-if (typeof module !== "undefined") module.exports = { sbBuild, sbRecord, sbChance, sbPhi, sbDec, sbBet, sbQuotes, sbSum, sbBand, SB_KINDS };
+/* ⏱ half time (game_halftime, agents/halftime.py): misses of the second half and of the winner, stated before the game and at half time.
+   preds = finished games, half = {game id: row}. The book's half-time line is compared on the games that have one. */
+function sbHalf(preds, half) {
+  const T = [], M = [], w = { n: 0, pre: 0, at: 0 };
+  for (const g of preds) {
+    const x = half[g.game_id], r = g.final_periods?.h2, p = g.periods?.h2; if (g.final_home == null || !x || !r || !p) continue;
+    const rt = +r.home + +r.away, rm = r.home - r.away, lt = sbNum(x.line_h2_total), ls = sbNum(x.line_h2_spread);
+    T.push([Math.abs(+p.home + +p.away - rt), Math.abs(+x.our_h2_home + +x.our_h2_away - rt), lt == null ? null : Math.abs(lt - rt)]);
+    M.push([Math.abs(p.home - p.away - rm), Math.abs(x.our_h2_home - x.our_h2_away - rm), ls == null ? null : Math.abs(-ls - rm)]);
+    const home = g.final_home > g.final_away; w.n++; w.pre += (g.home_win_prob > 0.5) === home ? 1 : 0; w.at += (x.home_win_prob > 0.5) === home ? 1 : 0;
+  }
+  const av = (a, i) => (a.length ? a.reduce((s, x) => s + x[i], 0) / a.length : null);
+  const row = (a) => { const b = a.filter((x) => x[2] != null); return { n: a.length, pre: av(a, 0), at: av(a, 1), nBook: b.length, atB: av(b, 1), book: av(b, 2) }; };
+  return { total: row(T), margin: row(M), win: { n: w.n, pre: w.n ? w.pre / w.n : null, at: w.n ? w.at / w.n : null } };
+}
+if (typeof module !== "undefined") module.exports = { sbBuild, sbRecord, sbChance, sbPhi, sbDec, sbBet, sbQuotes, sbSum, sbBand, SB_KINDS, sbHalf };

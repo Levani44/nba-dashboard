@@ -37,3 +37,15 @@ test("checked chance: learned from earlier nights only, near 50% when our distan
   const e = S.sbBuild(gs, [], []).games["1045"].dk[0];   // few own bets yet: the start measured on two earlier seasons
   assert.ok(e.pc > 0.5 && e.pc < e.p); assert.equal(S.sbBuild(gs, [], []).checked.length, 3);
 });
+test("second half before the game has its own rows and changes nothing else", () => {
+  const g = game(0, { periods: { h2: { home: 58, away: 54 } }, final_periods: { h2: { home: 60, away: 50 } }, final_home: 118, final_away: 105 });
+  const ln = [{ game_id: g.game_id, provider: "DraftKings", period: "h2", scope: "game", market: "total", line: 111.5, odds_a: 1.9, odds_b: 1.9, fetched_at: g.game_date }];
+  const a = S.sbBuild([g], [], []), b = S.sbBuild([g], ln, []), ra = S.sbRecord(a, () => true), rb = S.sbRecord(b, () => true), h2 = rb.rows.find((x) => x.key === "h2_total");
+  assert.equal(h2.n, 1); assert.equal(h2.l, 1); assert.deepEqual(ra.all, rb.all); assert.deepEqual(ra.top, rb.top); assert.deepEqual(ra.books, rb.books); assert.equal(b.k, a.k);
+});
+test("half time: misses before and at half, the book only where it has a line", () => {
+  const g = (i) => game(i, { home_win_prob: 0.6, periods: { h2: { home: 58, away: 54 } }, final_periods: { h2: { home: 50, away: 60 } }, final_home: 100, final_away: 110 });
+  const x = { our_h2_home: 55, our_h2_away: 57, home_win_prob: 0.3 };
+  const r = S.sbHalf([g(0), g(1), g(2)], { 1000: { ...x, line_h2_total: 111, line_h2_spread: 3 }, 1001: x });
+  assert.equal(r.win.n, 2); assert.equal(r.win.pre, 0); assert.equal(r.win.at, 1); assert.equal(r.total.at, 2); assert.equal(r.margin.at, 8); assert.equal(r.total.nBook, 1); assert.equal(r.total.book, 1); assert.equal(r.margin.book, 7);
+});
