@@ -457,6 +457,8 @@ tr.grow.g0 td { color: var(--good); }
 .bt-who { display: flex; gap: 10px; align-items: center; min-width: 0; }
 .bt-who > div { min-width: 0; }
 .bt-who b { display: block; }
+.bt-from { display: block; margin: 3px 0; }
+.pill.mine { background: var(--accent); color: #fff; }
 .bt-team { font-size: 12.5px; gap: 5px; }
 .bt-team img { width: 16px; height: 16px; }
 .bt-pick small { margin-top: 4px; }
