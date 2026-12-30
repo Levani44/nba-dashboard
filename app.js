@@ -766,13 +766,15 @@ function bindChat(root) {
 }
 /* what this game taught the brain (agents/lessons.py) */
 const lessonLine = (r) => (r?.lesson ? `<p class="review">📚 გაკვეთილი: ${esc(r.lesson)}</p>` : "");
+/* a bet that is still to be placed is not a refused bet (Levan 2026-12-31: outside "decided", at the bottom "not placed because ...") */
+const notYet = (b) => (/დაიდება$/.test(b.why_not || "") ? "მხარე არჩეულია, ფსონი მატჩამდე დაახლოებით 30 წუთით ადრე დაიდება, როცა სასტარტო ხუთეულები ცნობილი გახდება" : /^ველოდები/.test(b.why_not || "") ? `ფსონი ჯერ არ დადებულა: ${esc(b.why_not)}` : "");
 /* the brain's paper bet (agents/brain_bets.py) */
 function brainBet(r, dedupe = false) {
   const b = r.bet;
   if (!b) return "";
   const side = b.side ? `${SIDE_KA[b.side]} ${num(b.line)}` : "", p = r.prob ?? b.prob;
   return `<div class="mline model bet">🎯 ${b.placed ? `სატესტო ფსონი <b>${side}</b>${b.odds ? ` <span class="muted">${esc(decOdds(b.odds))}</span>` : ""}${p != null ? ` · ტვინის შანსი ${pct(p, 0)} <span class="muted">(ბაზარი ${pct(b.implied, 0)})</span>` : ""}${b.now ? ` ${pill("ახლა აღარ დადებდა: " + b.now, "warn")}` : b.locked ? ` ${pill("ძალაშია", "good")}` : ""}`
-    : `<span class="muted">${r.stage && !r.stage.state.startsWith("final") ? "ვარაუდი, საბოლოო ფსონი ჯერ არ დადებულა" : "ფსონი არ დაიდო"}${side ? ` (${side})` : ""}: ${esc(b.why_not || "")}</span>`}</div>${r.bet_reason ? `<p><span class="muted">🎯 რატომ:</span> ${esc(r.bet_reason)}</p>` : ""}${r.cancel_if ? `<p class="muted">⛔ გეგმას ცვლის: ${esc(r.cancel_if)}</p>` : ""}`
+    : `<span class="muted">${!r.stage?.state.startsWith("final") && notYet(b) ? `${side ? `${side}: ` : ""}${notYet(b)}` : `${r.stage && !r.stage.state.startsWith("final") ? "ვარაუდი, საბოლოო ფსონი ჯერ არ დადებულა" : "ფსონი არ დაიდო"}${side ? ` (${side})` : ""}: ${esc(b.why_not || "")}`}</span>`}</div>${r.bet_reason ? `<p><span class="muted">🎯 რატომ:</span> ${esc(r.bet_reason)}</p>` : ""}${r.cancel_if ? `<p class="muted">⛔ გეგმას ცვლის: ${esc(r.cancel_if)}</p>` : ""}`
     + (!dedupe && r.market_view ? `<p><span class="muted">📉 ბაზარი:</span> ${esc(r.market_view)}</p>` : "")
     + (!dedupe && r.logic ? `<p class="muted">🧠 ლოგიკა: ${esc(LOGIC_KA[r.logic] || r.logic)}</p>` : "")
     + (r.against_model_note ? `<p class="muted">${esc(r.against_model_note)}</p>` : "");
@@ -1198,7 +1200,7 @@ function conclusion(c) {
     head = `${when}: ამ მატჩზე ფსონს ${played ? "არ ვაკვირდებოდით" : "არ ვაკვირდებით"}`; cls = "mute";
   }
   const lean = !side && b.placed && b.lean && b.side;
-  const betTxt = side ? (b.placed ? `🎯 სატესტო ფსონი დაიდო${b.tier === "low" ? " (დაბალი საიმედოობა)" : ""}` : b.why_not ? `ფსონი არ დაიდო, რადგან ${esc(b.why_not)}` : "")
+  const betTxt = side ? (b.placed ? `🎯 სატესტო ფსონი დაიდო${b.tier === "low" ? " (დაბალი საიმედოობა)" : ""}` : b.why_not ? (!played && notYet(b)) || `ფსონი არ დაიდო, რადგან ${esc(b.why_not)}` : "")
     : lean ? `🧪 საცდელი ფსონი დაიდო: ${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)}${b.odds ? ` (${decOdds(b.odds)})` : ""}, ტვინის აზრით უპირატესობა მცირეა`
     : (b.why_not ? `მიზეზი: ${esc(b.why_not)}` : "");
   const why = (side && c.betReason ? `<div>რატომ: ${esc(proPart(c.betReason))}</div>` : "") + (b.placed && (c.prob ?? b.prob) != null ? `<div>${edgeTxt(b, c.prob)}</div>` : "")

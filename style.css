@@ -512,8 +512,7 @@ tr.grow.g0 td { color: var(--good); }
 .po-col ul { list-style: none; margin: 0; padding: 0; } .po-col li { padding: 6px 0; border-top: 1px solid var(--line); } .po-col li:first-child { border-top: 0; padding-top: 0; }
 .po-col li span { display: block; } .po-col li small { color: var(--muted); font-size: 11.5px; } .po-col p { margin: 4px 0 0; }
 .po-col summary { cursor: pointer; list-style: none; } .po-col summary::-webkit-details-marker { display: none; }
-.po-col li summary span::after { content: " ▾"; color: var(--muted); } .po-col li details[open] summary span::after { content: ""; }
-.po-more > summary { padding-top: 6px; border-top: 1px solid var(--line); font-weight: 600; color: var(--muted); } .po-more > summary::after { content: " ▾"; } .po-more[open] > summary { padding-bottom: 6px; }
+.po-more > summary { padding-top: 6px; border-top: 1px solid var(--line); font-weight: 600; color: var(--muted); } .po-more[open] > summary { padding-bottom: 6px; }
 .po-n { margin: 6px 2px 0; font-size: 12.5px; color: var(--muted); }
 .po-sec { margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--panel-2); } .po-sec > p { margin: 0 0 4px; }
 .po-if { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; padding: 7px 0; border-top: 1px solid var(--line); }

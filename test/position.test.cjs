@@ -1,7 +1,7 @@
 "use strict";
 /* the opened bet at a glance: every fact is turned towards OUR side */
 const assert = require("node:assert/strict"), test = require("node:test");
-const { sideWords, factorDir, firstSentence, riskDir, riskInGame, position } = require("../position.js");
+const { sideWords, factorDir, noEcho, riskDir, riskInGame, position } = require("../position.js");
 const NOW = Date.parse("2026-12-30T21:00:00Z"), TIP = Date.parse("2026-12-31T00:00:00Z");
 const at = (m) => new Date(TIP - m * 60000 + 4 * 36e5).toISOString().slice(11, 16);
 const base = () => ({ prob: 0.6, bet: { side: "under", implied: 0.6198, placed: false }, stage: { state: "confident" }, waiting_on: [], plan: [],
@@ -55,6 +55,10 @@ test("risk direction from the brain's own words, unknown stays unknown", () => {
   assert.equal(riskInGame({ check: "ეს მეოთხე მეოთხედის დასაწყისში გამოჩნდება." }), true);
   assert.equal(riskInGame({ check: "ამას 31.12-ს 03:30-დან 05:00-მდე გავიგებთ." }), false);
 });
-test("sentences are not cut at Jr. or at dates", () => {
-  assert.deepEqual(firstSentence("Jabari Smith Jr. 31.12 თამაშობს. ეს კარგია."), ["Jabari Smith Jr. 31.12 თამაშობს.", "ეს კარგია."]);
+test("the closing words are not repeated under the heading, the reason stays", () => {
+  assert.equal(noEcho("ასეთ 11 თამაშში 1.5 სამქულიანს აგდებდა, ამიტომ ეს ჩვენს ფსონს ამყარებს."), "ასეთ 11 თამაშში 1.5 სამქულიანს აგდებდა.");
+  assert.equal(noEcho("ეს საშუალოზე მეტია, ამიტომ ჩვენს ფსონს ასუსტებს."), "ეს საშუალოზე მეტია.");
+  assert.equal(noEcho("სროლები ნაწილდება. ეს ჩვენს ფსონს ამყარებს."), "სროლები ნაწილდება.");
+  assert.equal(noEcho("ამიტომ ბაზარი ჩვენს ფსონს ოდნავ ამყარებს."), "ამიტომ ბაზარი ჩვენს ფსონს ოდნავ ამყარებს.");
 });
+test("the expectation stays: the choice does not change", () => assert.equal(riskDir({ effect: "მოლოდინი დაახლოებით 2.2 დარჩება, იმიტომ, რომ ის სხვა პოზიციაზე თამაშობს." }, "under"), "same"));

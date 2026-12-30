@@ -13,19 +13,15 @@ function sideWords(text, side) {
 }
 /* +1 strengthens, -1 weakens, 0 neutral */
 const factorDir = (f, side) => (!isSide(side) || !["+", "-"].includes(f?.effect) ? 0 : (f.effect === "+") === (side === "over") ? 1 : -1);
-/* first full sentence + the rest; "Smith Jr. 2.5" and "31.12" are not sentence ends */
-function firstSentence(t) {
-  const s = String(t || "").trim(), re = /[.!?]\s+/g;
-  for (let m; (m = re.exec(s));) if (!/(?:\b(?:Jr|Sr|St|vs)|\b[A-Z])$/.test(s.slice(0, m.index))) return [s.slice(0, m.index + 1), s.slice(re.lastIndex)];
-  return [s, ""];
-}
+/* the column already says "strengthens / weakens", so the same words at the end of the text are left out */
+const noEcho = (t) => String(t || "").trim().replace(/(?:,\s*|(?<=[.!?])\s+)(?:ამიტომ )?(?:ეს )?(?:ჩვენს ფსონს|ეს ჩვენს ფსონს) (?:ოდნავ |მცირედ |ცოტათი )?(?:ამყარებს|ასუსტებს)\.?$/, "").replace(/(?<![.!?])$/, ".");
 /* what a risk does to the bet: help | hurt | void (no bet) | same | "" (cannot tell, then nothing is claimed) */
 function riskDir(k, side) {
   const e = String(k?.effect || "");
   if (/ფსონი (?:უნდა )?(?:უქმდ|გაუქმდ)|ფსონი აღარ/.test(e)) return "void";
   if (/ეხმარებ|დაეხმარ/.test(e)) return "help";
   if (/წააგებ|სუსტებ|სუსტი გახდ|საფრთხე/.test(e)) return "hurt";
-  if (/არჩევანი არ (?:იცვლება|შეიცვლება)/.test(e) || /მოლოდინი[^,.]*დარჩება/.test(e)) return "same";
+  if (/არჩევანი არ (?:იცვლება|შეიცვლება)/.test(e) || /მოლოდინი.{0,30}დარჩება/.test(e)) return "same";
   const up = /მოლოდინი.*(?:გაიზრდ|ავა|გადააჭარბ|აიწევ)/.test(e), down = /მოლოდინი.*(?:დაეცემ|შემცირდ|დაიწევ|ჩამოვა)/.test(e);
   return up === down || !isSide(side) ? "" : up === (side === "over") ? "help" : "hurt";
 }
@@ -36,10 +32,10 @@ function position(c) {
   const r = c.r || {}, side = c.outlook, fs = (r.forecast?.factors || []).filter((f) => f && f.text), b = r.bet || {}, st = r.stage?.state;
   if (!isSide(side) || !fs.some((f) => factorDir(f, side))) return null;
   const pick = (d) => fs.filter((f) => factorDir(f, side) === d).sort((a, z) => (z.weight || 1) - (a.weight || 1))
-    .map((f) => { const [head, rest] = firstSentence(sideWords(f.text, side)); return { k: f.k, head, rest, weight: Math.min(3, Math.max(1, f.weight || 1)) }; });
+    .map((f) => ({ k: f.k, text: noEcho(sideWords(f.text, side)), weight: Math.min(3, Math.max(1, f.weight || 1)) }));
   const pros = pick(1), cons = pick(-1), p = r.prob ?? b.prob, sideKa = side === "over" ? "მეტი" : "ნაკლები";
   if (p != null && b.implied != null && b.side === side && c.dec && Math.round(p * 100) < Math.round(b.implied * 100)) cons.push({ k: "კოეფიციენტი დაბალია", weight: 1,
-    head: `${c.dec}-ზე 100 ასეთი ფსონიდან ${Math.round(b.implied * 100)} მაინც უნდა მოვიდეს, რომ წაგებაში არ დავრჩეთ, ტვინი კი დაახლოებით ${Math.round(p * 100)}-ს ელის.`, rest: "" });
+    text: `${c.dec}-ზე 100 ასეთი ფსონიდან ${Math.round(b.implied * 100)} მაინც უნდა მოვიდეს, რომ წაგებაში არ დავრჩეთ, ტვინი კი დაახლოებით ${Math.round(p * 100)}-ს ელის.` });
   const over = c.graded || (c.tip && c.now >= c.tip), dot = (t) => String(t || "").trim().replace(/[.\s]+$/, "");
   const last = (n) => String(n || "").replace(/\s+(?:Jr|Sr|II|III|IV)\.?$/, "").split(" ").pop();
   const risks = (Array.isArray(r.risks) ? r.risks : []).filter((k) => k && k.what)
@@ -74,13 +70,13 @@ function position(c) {
   out.next = { head, rows };
   return out;
 }
-if (typeof module !== "undefined") module.exports = { sideWords, factorDir, firstSentence, riskDir, riskInGame, position };
+if (typeof module !== "undefined") module.exports = { sideWords, factorDir, noEcho, riskDir, riskInGame, position };
 
 const PO_W = { 3: "ძლიერი", 2: "საშუალო", 1: "მცირე" };
 function positionBox(c, { next = true } = {}) {
   const x = position(c);
   if (!x) return "";
-  const row = (f) => `<li>${f.rest ? `<details><summary><b>${esc(f.k)}</b> <small>${PO_W[f.weight]}</small><span>${esc(f.head)}</span></summary><p>${esc(f.rest)}</p></details>` : `<div><b>${esc(f.k)}</b> <small>${PO_W[f.weight]}</small><span>${esc(f.head)}</span></div>`}</li>`;
+  const row = (f) => `<li><b>${esc(f.k)}</b> <small>${PO_W[f.weight]}</small><span>${esc(f.text)}</span></li>`;
   const col = (cls, title, l, none) => `<div class="po-col ${cls}"><h4>${title} <span>${l.length}</span></h4>${l.length ? `<ul>${l.slice(0, 3).map(row).join("")}</ul>` : `<p>${none}</p>`}${
     l.length > 3 ? `<details class="po-more"><summary>კიდევ ${l.length - 3}</summary><ul>${l.slice(3).map(row).join("")}</ul></details>` : ""}</div>`;
   const G = { help: ["ფსონს ამყარებს", "good"], hurt: ["ფსონს ასუსტებს", "bad"], void: ["ფსონი უქმდება", "mute"], same: ["არჩევანი არ იცვლება", "mute"] };
