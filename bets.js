@@ -115,11 +115,11 @@ function betRow(d, r, card) {   // card = the opened bet: there the break-even p
     <div class="bt-st">${pill(s[0], s[1])}${dq && !card ? `<small class="bt-ask">რა შეცვლის?</small><div class="bt-tip">${dq}</div>` : ""}${b.actual != null ? `<small>გამოვიდა <b>${num(b.actual, 0)}</b> <span class="minl">${num(b.actual_minutes, 0)}min</span></small>` : r.why && !dq ? `<small class="muted">${esc(r.why)}</small>` : ""}</div>
     <span class="bt-go">›</span>${!card && b.details?.why && ["sure", "test", "wait"].includes(betKind(r)) && (!b.result || betKind(r) === "test") ? `<div class="bt-rs">${betKind(r) === "test" ? "🧪" : "💬"} ${esc(b.details.why)}</div>` : ""}${card && dq ? `<div class="bt-why bt-dw">${dq}</div>` : ""}${card && p != null && need != null ? `<div class="bt-why">${esc(betWhy(p, need, Number(decOdds(b.odds))))}</div>` : ""}</div>`;
 }
-/* bets on teams (three separate tests, agents/game_predict.py): counted apart, as in Telegram */
+/* bets on teams (four separate tests, agents/game_predict.py): counted apart, as in Telegram */
 function teamBetTxt(d, b) {
   const ab = (id) => esc(d.teams[id]?.abbreviation || id), side = (b.pick || b.side) === "home" ? b.home_team_id : b.away_team_id;
   return b.strategy === "q1_under" ? `1-ლი მეოთხედი, ორივე გუნდის ქულები: ნაკლები ${num(b.line)}`
-    : b.strategy === "q4_spread" ? `მე-4 მეოთხედის ფორა: ${ab(side)} ${sgn(+b.line)}` : `მატჩის ფორა: ${ab(side)} ${sgn((b.pick === "home" ? 1 : -1) * b.home_spread)}`;
+    : b.strategy === "q4_spread" ? `მე-4 მეოთხედის ფორა: ${ab(side)} ${sgn(+b.line)}` : b.strategy === "spread_v2" ? `მატჩის ფორა (ახალი გათვლით): ${ab(side)} ${sgn(+b.line)}` : `მატჩის ფორა: ${ab(side)} ${sgn((b.pick === "home" ? 1 : -1) * b.home_spread)}`;
 }
 function teamBetsHtml(d, list) {
   if (!list.length) return "";

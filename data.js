@@ -828,7 +828,7 @@ async function scores() {
   const [preds, periodTotals, totalBets, spreadBets, t, betLines, bookSpreads] = await Promise.all([
     cached("sc_preds", () => sb("game_predictions", { select: "*" }), 60000),
     cached("sc_per", () => sb("game_period_lines", { select: "id,game_id,period,line", provider: "eq.DraftKings", period: "in.(q1,h1)", scope: "eq.game", market: "eq.total", kind: "eq.last" }), 60000),
-    cached("sc_tb", () => sb("game_total_bets", { select: "*", strategy: "in.(q1_under,q4_spread)", order: "game_date.asc" }), 60000),
+    cached("sc_tb", () => sb("game_total_bets", { select: "*", strategy: "in.(q1_under,q4_spread,spread_v2)", order: "game_date.asc" }), 60000),
     cached("sc_sb", () => sb("game_paper_bets", { select: "*", strategy: "eq.spread_margin4", order: "game_date.asc" }), 60000),
     teams(),
     cached("sc_bl", () => sb("game_period_lines", { select: "id,game_id,provider,period,scope,market,line,odds_a,odds_b,fetched_at", kind: "eq.last", market: "in.(total,spread)", period: "in.(full,h1,q1)" }), 60000),
