@@ -92,7 +92,7 @@ const BET_STATE = { placed: ["✅ დადებულია", "good"], pending
   won: ["✓ მოიგო", "good"], lost: ["✗ წააგო", "bad"], push: ["= ფრე", "mute"], void: ["არ ითამაშა", "mute"] };
 const BANDS = { hi: ["60% და მეტი", "good"], mid: ["55-59%", "info"], lo: ["55%-ზე ნაკლები", "warn"] };
 const BET_ORDER = ["placed", "pending", "doubt", "wait", "live", "won", "lost", "push", "void", "off"];
-const BET_KIND = { sure: ["✅ ტვინმა გადაწყვიტა", "მხარე აირჩია და გასარკვევი აღარაფერი აქვს"], test: ["🧪 მხოლოდ სატესტოდ ვდებთ", "რაღაც ბოლომდე არ გამოვიდა: ტვინის არგუმენტები ერთმანეთს ეწინააღმდეგება. მაინც ვდებთ, რომ შევამოწმოთ"],
+const BET_KIND = { sure: ["✅ ტვინმა გადაწყვიტა", "მხარე არჩეულია, რჩება მხოლოდ ბოლო შემოწმება მატჩამდე 30 წუთით ადრე"], test: ["🧪 მხოლოდ სატესტოდ ვდებთ", "რაღაც ბოლომდე არ გამოვიდა: ტვინის არგუმენტები ერთმანეთს ეწინააღმდეგება. მაინც ვდებთ, რომ შევამოწმოთ"],
   wait: ["⏳ ამბავს ველოდებით", "ფსონი დაიდება თუ არა, ამ ამბავზეა დამოკიდებული"], off: ["🚫 გაუქმდა", "ჯამში არ ითვლება"] };
 const BET_CONF = { low: "დაბალი", medium: "საშუალო", high: "მაღალი" };
 const betRank = (st) => (["placed", "pending", "doubt", "wait"].includes(st) ? 0 : BET_ORDER.indexOf(st));   // upcoming bets are one list, highest chance first (Levan 2026-12-29)
@@ -224,7 +224,8 @@ async function openBet(d, r) {
     $("#bt-pl").onclick = () => openPlayer(r.b.player_id);
     return;
   }
+  const opt = { next: !["doubt", "wait"].includes(r.state) };   // there the bet on top already says what is open
   const full = {}, put = (k, html, x) => { full[k] = () => head + html(); Object.assign(full[k], x); return k; };
-  const keys = c.t ? [c.t, ...c.more].map((t) => put("w" + t.id, () => watchFull(t), { t })) : [put("p", () => proposalFull(c.x), { px: c.x })];
+  const keys = c.t ? [c.t, ...c.more].map((t) => put("w" + t.id, () => watchFull(t, opt), { t })) : [put("p", () => proposalFull(c.x, opt), { px: c.x })];
   openWatch(keys[0], full, () => { window.NBA.clearCache(); betsView().then(() => openBet(d, r)); }, keys);
 }

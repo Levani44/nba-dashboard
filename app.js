@@ -18,7 +18,8 @@ const PK_PHRASES = [
   [/ბაზრის ხაზი ჯერ არ დევს, ფსონზე მერე ვიფიქრებთ/g, "ბუკმეკერებს ამ მატჩზე ხაზი ჯერ არ დაუდიათ, ფსონზე ხაზის გამოჩენის შემდეგ ვიფიქრებთ"],
   [/საიმედოობა დაბალია/g, "ტვინი თავის შეფასებაში საკმარისად დარწმუნებული არ არის"],
   [/გამოტოვების შანსი (\d+%)/g, (m, p) => `დიდი ალბათობით (${p}) ამ მატჩს გამოტოვებს`],
-  [/მნიშვნელოვანი არაფერია გასარკვევი/g, "გასარკვევი აღარაფერი დარჩა, გადაწყვეტილება უცვლელია"],
+  [/მნიშვნელოვანი არაფერია გასარკვევი/g, "ახალი ამბავი არ არის, არჩევანი უცვლელია"],
+  [/გასარკვევი აღარაფერი დარჩა, გადაწყვეტილება უცვლელია/g, "ახალი ამბავი არ არის, არჩევანი უცვლელია"],
   [/ბოლო წუთებში შეიცვალა: /g, "მატჩის წინ შემადგენლობა შეიცვალა: "],
   [/\. ახალი ანალიზი ვეღარ მოესწრო, ფსონი არ არის/g, ". ტვინმა ამის გათვალისწინება მატჩამდე ვეღარ მოასწრო"],
 ];
@@ -673,7 +674,7 @@ function integrityBar(r, late) {
 }
 /* where the decision stands (agents/stages.py, Levan 2026-12-19): forecast until the 🖐 decision (23:00-00:30, the bet he can
    make by hand) and the 🤖 final one (15-30 min before tip) */
-const STAGE_KA = { prelim: ["🕒 წინასწარი ვარაუდი", "mute"], confident: ["🟢 არაფერს ველოდებით", "good"], waiting: ["⏳ ცნობას ელოდება", "warn"],
+const STAGE_KA = { prelim: ["🕒 წინასწარი ვარაუდი", "mute"], confident: ["🎯 მხარე არჩეულია, რჩება ბოლო შემოწმება", "good"], waiting: ["⏳ ცნობას ელოდება", "warn"],
   doubtful: ["⚠️ საეჭვოა, ფსონი არ არის", "mute"], recheck: ["🔄 თავიდან ფიქრობს", "warn"], final_yes: ["🤖 საბოლოო ფსონი", "good"], final_no: ["🤖 საბოლოო: ფსონი არ არის", "mute"] };
 const sideLine = (b) => `${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)}`;
 const stagePill = (r) => { const s = r?.stage?.state === "doubtful" && r.stage.kind === "doubt" ? ["⚠️ საეჭვოა, სატესტო ფსონი ცალკე ჯგუფში იდება", "warn"] : STAGE_KA[r?.stage?.state]; return s ? pill(s[0], s[1]) : ""; };
@@ -691,7 +692,7 @@ function stageBox(r, mini = false) {
   const s = r?.stage;
   if (!s) return "";
   const log = (s.log || []).slice().reverse();
-  return `<div class="stage ${esc(s.state)}"><div>${stagePill(r)} <span>${esc(s.text || "")}</span></div>${handLine(r)}
+  return `<div class="stage ${esc(s.state)}"><div>${stagePill(r)} <span>${esc(s.text || "")}${s.state === "confident" ? ". ფსონი მატჩამდე დაახლოებით 30 წუთით ადრე დაიდება, როცა სასტარტო ხუთეულები ცნობილი გახდება." : ""}</span></div>${handLine(r)}
     ${r.plan?.length && ["waiting", "prelim"].includes(s.state) ? `<ul class="plan">${r.plan.map((p) => `<li>${planTxt(p)}</li>`).join("")}</ul>` : ""}
     ${mini ? "" : `${s.lineup?.starters?.length ? `<p class="muted">🏀 ხუთეული${s.lineup.confirmed ? "" : " (ჯერ სავარაუდო)"}: ${esc(s.lineup.starters.join(", "))}</p>` : ""}
       ${log.length > 1 ? `<details class="obslog"><summary>როგორ იცვლებოდა (${log.length})</summary>${log.map((x) => `<div><small class="muted">${esc(geTip(x.at) || "")}</small> ${esc((STAGE_KA[x.state] || [x.state])[0])}${SIDE_KA[x.outlook] ? ` · ${SIDE_KA[x.outlook]}` : ""} · ${esc(x.text || "")}</div>`).join("")}</details>` : ""}
@@ -856,7 +857,14 @@ function heroBox(c) {
   return `<div class="hero ${side ? c.outlook : "none"}">
     <div class="hrow"><div>${big}<div class="hwhen">${c.date ? `🗓 ${esc(gameWhen(c.date, { player: c.player }))}` : ""}</div></div><div class="hstatus">${status}</div></div>
     ${tiles.length ? `<div class="htiles">${tiles.map(([v, l, cls, small]) => `<div class="htile ${cls}"><b class="${small ? "sm" : ""}">${v}</b><span>${l}</span></div>`).join("")}</div>` : ""}
-    ${verdict ? `<p class="hverdict">${r.team_verdict ? "👔 <b>ბოსი:</b> " : "⇒ "}${esc(verdict)}</p>` : ""}</div>`;
+    ${verdict && !c.brief ? `<p class="hverdict">${r.team_verdict ? "👔 <b>ბოსი:</b> " : "⇒ "}${esc(verdict)}</p>` : ""}</div>`;
+}
+/* everything the new block says in short, in full: folded, nothing was removed (Levan 2026-12-31) */
+const bossLine = (r) => { const v = r?.team_verdict || r?.forecast?.verdict; return v ? `<p class="hverdict">${r.team_verdict ? "👔 <b>ბოსი:</b> " : "⇒ "}${esc(sideWords(v, r.outlook))}</p>` : ""; };
+function posArgs(o) {   // o: { r, outlook, name, player, date, grade }
+  const iso = o.date ? window.NBA.tipOfPlayer(o.player, o.date) || (String(o.date).includes("T") ? o.date : null) : null, tip = iso ? +new Date(iso) : null;
+  return { r: o.r, outlook: o.outlook, name: o.name, tip, now: Date.now(), graded: !!GRADE[o.grade], dec: sideOdds(o.outlook, o.line, o.r?.bet),
+    at: (min) => (tip ? geTip(new Date(tip - min * 60000).toISOString()).split(" ").pop() : `მატჩამდე ${min} წუთი`) };
 }
 function whyBox(r) {
   if (!r) return "";
@@ -870,12 +878,13 @@ function whyBox(r) {
   return rows.length ? `<div class="why3">${rows.map(([i, k, v]) => `<div class="wrow"><span class="wi">${i}</span><div><small>${k}</small>${esc(v)}</div></div>`).join("")}</div>` : "";
 }
 function teamTiles(r) {
+  const mine = isSide(r?.outlook) ? r.outlook : null;
   const t = r?.team;
   if (!t) return "";
   const ks = Object.keys(ROLE_KA).filter((k) => t[k] && !t[k].error);
   if (!ks.length) return "";
   return `<div class="tteam">${ks.map((k) => { const o = t[k], sd = o.side === "over" ? "▲" : o.side === "under" ? "▼" : "–";
-    return `<details class="ttile ${o.side}"><summary><span class="tr">${ROLE_KA[k]}</span><b>${sd}${o.prob != null ? ` ${pct(o.prob, 0)}` : ""}</b></summary><p>${esc(o.argument || "")}</p></details>`; }).join("")}</div>`;
+    return `<details class="ttile ${o.side}"><summary><span class="tr">${ROLE_KA[k]}</span><b>${sd}${o.prob != null ? ` ${pct(o.prob, 0)}` : ""}</b>${mine ? `<small class="muted">${o.side === mine ? "✅ ფსონის მომხრეა" : isSide(o.side) ? "⚠️ საწინააღმდეგო მხარესაა" : "• არ დადებდა"}</small>` : ""}</summary><p>${esc(o.argument || "")}</p></details>`; }).join("")}</div>`;
 }
 /* ---- 🏀 game + opponent summary (Levan 2026-12-23: "nothing about the opponent, what game it will be, how many points
    each team scores, how they play, how much they allow"). Built by code from stored data only, plain full sentences,
@@ -942,7 +951,7 @@ function gameBoxHtml(s, c) {
     const lo = lost(opp), lw = lost(own);
     let so = "";
     if (lo >= 40 && ["points", "fg3m", "assists", "rebounds"].includes(stat)) { so = ` მეტოქეს ${Math.round(lo)} წუთის მოთამაშეები აკლია, ამიტომ ის დასუსტებულია და ${PUSH(1)}.`; tag(1, `${opp.abbr}-ის დაკლებული შემადგენლობა`); }
-    if (lw >= 40) so += ` ${own.abbr}-ს ${Math.round(lw)} წუთის მოთამაშეები აკლია, ამიტომ ${name}-ს მეტი დრო და სროლა შეიძლება ხვდეს და ${PUSH(1)}.`; tag(1, `${own.abbr}-ის დაკლებული შემადგენლობა (მეტი დრო მისთვის)`);
+    if (lw >= 40) so += ` ${own.abbr}-ს ${Math.round(lw)} წუთის მოთამაშეები აკლია, ამიტომ ${name}-ს მეტი დრო და სროლა შეიძლება ხვდეს და ${PUSH(1)}.`, tag(1, `${own.abbr}-ის დაკლებული შემადგენლობა (მეტი დრო მისთვის)`);
     out.push(["🚑", "ვინ არ თამაშობს", parts.join(" ") + so]);
   }
   const df = pj.defense;
@@ -978,7 +987,7 @@ function gameBoxHtml(s, c) {
   const list = (a) => (a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " და " + a[a.length - 1]);
   let concl = kind.length ? `მოკლედ, ${list(kind)} თამაში იქნება.` : "";
   if (pros.length) concl += ` მეტისკენ სწევს ${list(pros)}.`;
-  if (cons.length) concl += ` ${pros.length ? "ნაკლებისკენ კი" : "ნაკლებისკენ სწევს"} ${list(cons)}.`;
+  if (cons.length) concl += ` ნაკლებისკენ სწევს ${list(cons)}.`;
   if (pj.expected != null && pj.expected_neutral != null && ["over", "under"].includes(c.outlook)) {
     const dd = pj.expected - pj.expected_neutral, good = c.outlook === "over" ? dd > 0 : dd < 0, tiny = Math.abs(dd) < 0.03 * Math.max(1, pj.expected_neutral);
     concl += ` ჩვენი მოდელი მეტოქის და ტემპის გათვალისწინებით ${name}-ის მოლოდინს ${two(pj.expected_neutral)}-დან ${two(pj.expected)}-მდე ცვლის, ამიტომ თამაშის პირობები ${tiny ? "არჩეულ ფსონზე თითქმის არ მოქმედებს" : good ? "არჩეულ ფსონს ეხმარება" : "არჩეულ ფსონს ოდნავ ხელს უშლის"}.`;
@@ -986,8 +995,8 @@ function gameBoxHtml(s, c) {
   concl = concl.trim();
   if (!out.length && !concl) return "";
   return `<div class="gbox"><div class="fbh">🏀 თამაში და მეტოქე <small class="muted">${esc(s.home.abbr)} – ${esc(s.away.abbr)}${s.tip ? ` · ${esc(geTip(s.tip))}` : ""}</small></div>
-    ${concl ? `<p class="gconcl"><b>⇒</b> ${esc(concl)}</p>` : ""}
-    <div class="why3">${out.map(([i, k, v]) => `<div class="wrow"><span class="wi">${i}</span><div><small>${esc(k)}</small>${esc(v)}</div></div>`).join("")}</div></div>`;
+    ${concl ? `<p class="gconcl"><b>⇒</b> ${esc(sideWords(concl, c.outlook))}</p>` : ""}
+    <div class="why3">${out.map(([i, k, v]) => `<div class="wrow"><span class="wi">${i}</span><div><small>${esc(k)}</small>${esc(sideWords(v, c.outlook))}</div></div>`).join("")}</div></div>`;
 }
 /* 🔢 the chances on one card, explained (Levan saw 60% on the card and other numbers elsewhere, 2026-12-23) */
 function chancesBox(r, outlook) {
@@ -1036,7 +1045,7 @@ function risksHtml(s, c) {
   }
   if (!risks.length && !settled.length) return "";
   return `<div class="gbox risks"><div class="fbh">⚠️ რა შეიძლება შეიცვალოს მატჩამდე</div>
-    ${risks.length ? `<div class="why3">${risks.map((t2) => `<div class="wrow"><span class="wi">⚠️</span><div>${esc(t2)}</div></div>`).join("")}</div>` : `<p class="muted">ოფიციალურ სიაში ამ მატჩისთვის საეჭვო მნიშვნელოვანი მოთამაშე არ არის, ამიტომ შემადგენლობის მხრივ დიდ ცვლილებას არ ველით.</p>`}
+    ${risks.length ? `<div class="why3">${risks.map((t2) => `<div class="wrow"><span class="wi">⚠️</span><div>${esc(sideWords(t2, c.outlook))}</div></div>`).join("")}</div>` : `<p class="muted">ოფიციალურ სიაში ამ მატჩისთვის საეჭვო მნიშვნელოვანი მოთამაშე არ არის, ამიტომ შემადგენლობის მხრივ დიდ ცვლილებას არ ველით.</p>`}
     ${risks.length ? `<p class="muted">⏰ ${esc(when)}.</p>` : ""}
     ${settled.length ? `<div class="why3">${settled.map((t2) => `<div class="wrow"><span class="wi">✅</span><div><small>უკვე გარკვეულია</small>${esc(t2)}</div></div>`).join("")}</div>` : ""}</div>`;
 }
@@ -1063,13 +1072,20 @@ function gameChips(t, isMin, max = 5) {
   return games.map((g) => g.dnp ? `<span class="gchip">${missTag("OUT", g.date, g.reason)}</span>`
     : `<span class="gchip ${g.result === "over" ? "ov" : g.result === "under" ? "un" : ""}" title="${esc(gameWhen(g.date, { player: t.player_id }))} ${g.home ? "" : "@ "}${esc(g.opp || "")}${g.line != null ? ` · ხაზი ${num(g.line)}` : ""}"><b>${num(g.value, 0)}</b>${!isMin && g.minutes != null ? ` <small class="minl">${num(g.minutes, 0)}min</small>` : ""}${g.result === "over" ? " ▲" : g.result === "under" ? " ▼" : ""}</span>`).join("");
 }
-function watchFull(t) {
+/* the long blocks: open as before when there is no short block (no bet, old analyses), folded under it otherwise */
+function detailBlocks(r, outlook, stat, pos, k, game) {
+  const g = game ? GAMEBOX_SLOT + chancesBox(r, outlook) : "";
+  if (!pos) return `${whyBox(r)}${g}${whyChain(r)}${lineBox(r, stat)}${teamTiles(r)}`;
+  return `<div class="folds v2">${fold(k + "a", "⚖️ მთავარი არგუმენტები და გუნდის აზრები", bossLine(r) + whyBox(r) + teamTiles(r))}${fold(k + "y", "🧩 რატომ მოხდა და ამ ხაზზე ადრე რა ხდებოდა", whyChain(r) + lineBox(r, stat))}${fold(k + "t", "🏀 თამაში, მეტოქე, რისკები და შანსები სრულად", g)}</div>`;
+}
+function watchFull(t, opt) {
   const a = t.alert || {}, det = a.details || {}, f = t.follow_up || {}, games = f.games || [];
   const up = t.rule === "above_avg_streak", st = TRACK[t.auto_status] || [t.auto_status, "mute"];
   const isMin = t.stat === "minutes", an = t.analysis, r = an?.result || {}, k = `w${t.id}`;
   const nb = t.obs.filter((o) => o.notable && o.kind !== "game" && o.kind !== "missed");
   const lineNow = f.next_line || (a.prop ? { line: a.prop.line, date: a.prop.game_date } : null);
   const cmts = a.comments || [];
+  const pos = an ? positionBox(posArgs({ r, outlook: an.outlook, line: an.line, name: a.name || det.player_name, player: t.player_id, date: an.next_game_date, grade: an.grade }), opt) : "";
   const followTbl = games.length ? `<div class="table-wrap"><table class="follow"><thead><tr><th>თარიღი</th><th>მეტოქე</th><th class="num">${esc(STAT_KA[t.stat] || t.stat)}</th><th class="num">ბაზრის ხაზი</th><th>ხაზთან</th><th>სიგნალთან</th></tr></thead>
       <tbody>${games.map((g) => `<tr><td>${esc(gameWhen(g.date, { player: t.player_id }))}</td><td>${g.home ? "" : "@ "}${esc(g.opp)}</td>${g.dnp
         ? `<td colspan="4">${missTag("OUT", g.date, g.reason)} <small class="muted">${esc(missReason(g))}</small></td>`
@@ -1083,14 +1099,11 @@ function watchFull(t) {
       <div><b class="click" data-player="${esc(t.player_id)}" style="cursor:pointer">${esc(a.name || det.player_name || t.player_id)}</b><small>${esc(a.team || "")} · <b class="statn">${esc(STAT_KA[t.stat] || t.stat)}</b>${a.mins?.gp != null && a.team_gp ? ` ${availPill(a.mins.gp, a.team_gp)}` : ""}</small></div></div>
       <div style="text-align:right">${pill(st[0], st[1])}</div></div>
     <div class="ptop"><p class="muted">იტვირთება…</p></div>
-    ${heroBox({ outlook: an?.outlook, line: an?.line, bet: r.bet, grade: an?.grade, actual: an?.actual, actual_minutes: an?.actual_minutes,
+    ${heroBox({ brief: !!pos, outlook: an?.outlook, line: an?.line, bet: r.bet, grade: an?.grade, actual: an?.actual, actual_minutes: an?.actual_minutes,
       expected: an?.expected, confidence: an?.confidence, date: an?.next_game_date, player: t.player_id, stat: t.stat, r })}
     ${!an ? `<p class="muted">${t.auto_status === "finished" ? "დაკვირვება დასრულდა, ტვინი აღარ აანალიზებს" : "ტვინის ანალიზი ჯერ არ არის"}</p>` : ""}
-    ${stageBox(r)}${tgLog(t)}
-    ${whyBox(r)}
-    ${an ? GAMEBOX_SLOT + chancesBox(r, an.outlook) : ""}
-    ${whyChain(r)}${lineBox(r, t.stat)}
-    ${teamTiles(r)}
+    ${pos}${stageBox(r)}${tgLog(t)}
+    ${detailBlocks(r, an?.outlook, t.stat, pos, k, !!an)}
     ${lessonLine(r)}
     ${chatBox(t.alert_id)}
     <div class="formbox"><div class="fbh">📊 ფორმა</div>
@@ -1102,7 +1115,7 @@ function watchFull(t) {
     ${t.note ? `<div class="note">📝 ${esc(t.note)}</div>` : ""}
     ${cmts.length ? `<div class="note">💬 <b>${esc(cmts[cmts.length - 1].author)}:</b> ${esc(cmts[cmts.length - 1].body)}</div>` : ""}
     <div class="folds v2">
-      ${an ? fold(k + "f", `🔮 რა მოქმედებს შემდეგ მატჩზე${r.forecast?.factors?.length ? ` (${r.forecast.factors.length})` : ""}`, forecastBlock(r, an.next_game_date, t.player_id)) : ""}
+      ${an ? fold(k + "f", `🔮 რა მოქმედებს შემდეგ მატჩზე${r.forecast?.factors?.length ? ` (${r.forecast.factors.length})` : ""}`, forecastBlock(r, an.next_game_date, t.player_id, an.outlook)) : ""}
       ${fold(k + "b", `🧠 სრული ანალიზი`, tConcl(t) + brainBox(t, true))}
       ${fold(k + "g", `🏀 თამაშები სიგნალის შემდეგ${games.length ? ` (${games.length})` : ""} · ინფო`, `<p class="muted"><span title="სიგნალი პირველად გამოჩნდა">📅 სიგნალი ${esc(sigDate(a.created_at))}${a.created_at ? ` (${Math.max(0, Math.floor((Date.now() - new Date(a.created_at)) / 864e5))} დღის წინ)` : ""}</span> · ${up ? "▲ მატება" : "▼ კლება"} · მონიშნა ${esc(t.added_by || "")} ${fmtDate(t.created_at)}</p>${a.conclusion && a.status === "concluded" ? `<p>${esc(a.conclusion)}</p>` : ""}` + (followTbl || `<p class="muted">${f.evaluated_at ? "სიგნალის შემდეგ გუნდს ჯერ არ უთამაშია." : "პირველი შედეგები ყოველდღიური 15:00-ის გაშვების შემდეგ გამოჩნდება."}</p>`))}
       ${t.obs.length ? fold(k + "o", `📓 შენიშვნები${nb.length ? ` · ${nb.length} საყურადღებო` : ""} · ჟურნალი (${t.obs.length})`, `${nb.length ? `<div class="feed">${nb.slice(0, 6).map(obsLine).join("")}</div><h3>სრული ჟურნალი</h3>` : ""}<div class="feed">${t.obs.map(obsLine).join("")}</div>`) : ""}
@@ -1125,8 +1138,9 @@ function routeBox(w) {
     w.minutes_gain ? `<p class="muted">ამის გამო მის წუთებს დაახლოებით ${esc(num(w.minutes_gain))}-ით მეტს ველით.</p>` : ""}${
     w.boss === "opus" ? `<p class="muted">ღამის ორი საუკეთესოდან ერთ-ერთია, ამიტომ საბოლოო გადაწყვეტილება Opus-მა მიიღო.</p>` : ""}</div>`;
 }
-function proposalFull(x) {
+function proposalFull(x, opt) {
   const r = x.result || {}, k = `p${x.alert_id}_${x.proposal_date}`;
+  const pos = positionBox(posArgs({ r, outlook: x.outlook, line: x.line, name: x.name, player: x.player_id, date: x.next_game_date || x.proposal_date, grade: x.grade }), opt);
   const why = x.why_picked && !x.why_picked.route ? `<p class="muted">რატომ აირჩია: ფორმა ხაზს ${esc(x.why_picked.gap_pct)}%-ით შორდება${x.why_picked.minutes_change_pct >= 10 ? `, წუთები ${esc(x.why_picked.minutes_change_pct)}%-ით შეიცვალა` : ""}${x.why_picked.model_edge_pct != null ? `, მოდელის შანსი ბუკმეკერისას ${x.why_picked.model_edge_pct > 0 ? "+" : ""}${esc(x.why_picked.model_edge_pct)}%-ით სცდება` : ""}</p>` : "";
   const body = `<div class="brain">${why}
       ${r.outlook_note ? `<p class="muted">${esc(r.outlook_note)}</p>` : ""}
@@ -1141,19 +1155,16 @@ function proposalFull(x) {
   return `<div class="alert watch wc wfull"><div class="top"><div class="who">${x.headshot ? `<img class="avatar" src="${esc(x.headshot)}" alt="" loading="lazy">` : ""}
       <div><b class="click" data-player="${esc(x.player_id)}" style="cursor:pointer">${esc(x.name)}</b><small><b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}${routeTag(x.why_picked)}</small></div></div></div>
     <div class="ptop"><p class="muted">იტვირთება…</p></div>
-    ${heroBox({ outlook: x.outlook, line: x.line, bet: r.bet, grade: x.grade, actual: x.actual, actual_minutes: x.actual_minutes,
+    ${heroBox({ brief: !!pos, outlook: x.outlook, line: x.line, bet: r.bet, grade: x.grade, actual: x.actual, actual_minutes: x.actual_minutes,
       expected: x.expected, confidence: x.confidence, date: x.next_game_date || x.proposal_date, player: x.player_id, stat: x.stat, r })}
-    ${stageBox(r)}${tgLog(x)}
+    ${pos}${stageBox(r)}${tgLog(x)}
     ${routeBox(x.why_picked)}
-    ${whyBox(r)}
-    ${GAMEBOX_SLOT + chancesBox(r, x.outlook)}
-    ${whyChain(r)}${lineBox(r, x.stat)}
-    ${teamTiles(r)}
+    ${detailBlocks(r, x.outlook, x.stat, pos, k, true)}
     ${lessonLine(r)}
     ${chatBox(x.alert_id)}
     ${reviewLine(x.review) ? `<div class="brain slim">${reviewLine(x.review)}</div>` : ""}
     <div class="folds v2">
-      ${fold(k + "f", `🔮 რა მოქმედებს შემდეგ მატჩზე${r.forecast?.factors?.length ? ` (${r.forecast.factors.length})` : ""}`, forecastBlock(r, x.next_game_date || x.proposal_date, x.player_id))}
+      ${fold(k + "f", `🔮 რა მოქმედებს შემდეგ მატჩზე${r.forecast?.factors?.length ? ` (${r.forecast.factors.length})` : ""}`, forecastBlock(r, x.next_game_date || x.proposal_date, x.player_id, x.outlook))}
       ${fold(k + "b", "🧠 დეტალები · სრული ანალიზი", pConcl(x) + (r.headline ? `<p class="hl">${esc(r.headline)}</p>` : "") + body)}
     </div>
     <div class="actions">${GRADE[x.grade] ? "" : bellBtn(x, x.alert_id)}<button class="chip sm" data-track="${x.alert_id}" data-on="0">👁 დაკვირვებაში დამატება</button></div></div>`;
@@ -1233,15 +1244,18 @@ function todayBets(items, props) {
 
 /* 🔮 the brain's own forecast for the next game, factor by factor (Levan 2026-12-17: weigh everything, show it clearly).
    Older analyses have no 'forecast' yet: their matchup / role / model lines are shown the same way */
+/* towards OUR side (position.js), not towards more / less */
+const FD = { 1: ["✅", "good", "ამყარებს ფსონს"], [-1]: ["⚠️", "bad", "ასუსტებს ფსონს"], 0: ["•", "mute", "არაფერს ცვლის"] }, FD_ORD = { 1: 0, [-1]: 1, 0: 2 };
 const FX = { "+": ["▲", "good"], "-": ["▼", "bad"], "0": ["•", "mute"] };
-function forecastBlock(r, date, player) {
+function forecastBlock(r, date, player, side) {
   if (!r) return "";
   let fs = r.forecast?.factors || [], verdict = r.forecast?.verdict;
   if (!fs.length) fs = [["მეტოქე", r.matchup], ["როლი და წუთები", r.role_next], ["მოდელი", r.projection?.text], ["შესწორება", r.model_adjust], ["ხანგრძლივობა", r.duration_note]]
     .filter((x) => x[1]).map(([k, text]) => ({ k, text, effect: "0" }));
   if (!fs.length && !verdict) return "";
   return `<div class="fcast"><div class="fh">🔮 პროგნოზი${date ? `: ${esc(gameWhen(date, { player }))}` : ""}</div>
-    ${fs.map((x) => { const e = FX[x.effect] || FX["0"]; return `<div class="fr"><span class="fe ${e[1]}">${x.effect === "0" ? e[0] : e[0].repeat(x.weight || 1)}</span><span><b>${esc(x.k)}:</b> ${esc(x.text)}</span></div>`; }).join("")}
+    ${isSide(side) && fs.some((x) => factorDir(x, side)) ? fs.slice().sort((a, b) => FD_ORD[factorDir(a, side)] - FD_ORD[factorDir(b, side)] || (b.weight || 1) - (a.weight || 1)).map((x) => { const e = FD[factorDir(x, side)]; return `<div class="fr"><span class="fe ${e[1]}">${e[0]}</span><span><b>${esc(x.k)}</b> <span class="fw fe ${e[1]}">${e[2]}</span>: ${esc(sideWords(x.text, side))}</span></div>`; }).join("")
+      : fs.map((x) => { const e = FX[x.effect] || FX["0"]; return `<div class="fr"><span class="fe ${e[1]}">${x.effect === "0" ? e[0] : e[0].repeat(x.weight || 1)}</span><span><b>${esc(x.k)}:</b> ${esc(x.text)}</span></div>`; }).join("")}
     ${verdict ? `<div class="fv">⇒ ${esc(verdict)}</div>` : ""}</div>`;
 }
 
@@ -1333,7 +1347,7 @@ function watchMini(t) {
     ${an ? `<div class="pick">${pickPill(an.outlook, an.line, r.bet)}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + factTxt(an.actual, an.actual_minutes), GRADE[an.grade][1])}` : ""}${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b></span>` : ""}</div>` : ""}
     ${an && !GRADE[an.grade] ? stageBox(r, true) : ""}
     ${r.headline ? `<p class="hl">${esc(r.headline)}</p>` : ""}
-    ${an ? forecastBlock(r, an.next_game_date, t.player_id) : ""}
+    ${an ? forecastBlock(r, an.next_game_date, t.player_id, an.outlook) : ""}
     ${tConcl(t)}
     <div class="more">${nc ? `💬 ${nc} · ` : ""}${t.obs.length ? `📓 ${t.obs.length} · ` : ""}სრულად ›</div></div>`;
 }
@@ -1344,12 +1358,12 @@ function proposalMini(x) {
     pick: `${pickPill(x.outlook, x.line, r.bet)}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + factTxt(x.actual, x.actual_minutes), GRADE[x.grade][1])}` : ""}${x.expected != null ? `<span>მოლოდინი <b>${num(x.expected)}</b></span>` : ""}`,
     stage: GRADE[x.grade] ? "" : stageBox(r, true),
     hl: r.headline,
-    fc: forecastBlock(r, x.next_game_date || x.proposal_date, x.player_id),
+    fc: forecastBlock(r, x.next_game_date || x.proposal_date, x.player_id, x.outlook),
     concl: pConcl(x) });
 }
 /* groups on "my watch" tab: brain has a side → no call yet / skip → finished */
 const wGroup = (t) => (t.auto_status === "finished" || !t.active ? 3 : GRADE[t.analysis?.grade] ? 2 : readyGroup(t.analysis?.result));
-const W_GROUPS = [["🟢 არაფერს ველოდებით", "არჩევანი მზადაა, გასარკვევი აღარაფერია"], ["⏳ ცნობას ველოდებით", "ვიღაცის თამაშზეა დამოკიდებული"], ["⏸ ფსონი არ არის", "საეჭვოა, არ ღირს ან ანალიზი ჯერ არ არის"], ["✓ დასრულებული", "10 თამაში გავიდა, მხოლოდ ისტორია"]];
+const W_GROUPS = [["🎯 მხარე არჩეულია", "კონკრეტულ ამბავს არ ველოდებით, რჩება ბოლო შემოწმება მატჩამდე 30 წუთით ადრე"], ["⏳ ცნობას ველოდებით", "ვიღაცის თამაშზეა დამოკიდებული"], ["⏸ ფსონი არ არის", "საეჭვოა, არ ღირს ან ანალიზი ჯერ არ არის"], ["✓ დასრულებული", "10 თამაში გავიდა, მხოლოდ ისტორია"]];
 let warch = false, wtab = localStorage.getItem("wtab") || "mine";
 async function watchView() {
   const d = await api(`/api/watch?archived=${warch ? 1 : 0}`);
