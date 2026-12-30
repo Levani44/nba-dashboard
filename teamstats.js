@@ -40,7 +40,19 @@ function tsRecord(rows) {
   return { games: done.length, live: done.filter((r) => r.mode === "live").length, list: list.filter((x) => x.n), big };
 }
 
+/* how the team's number moved the numbers of its players (agents/team_stats.link): [{side, stat, team, move in %}] */
+function tsLinks(r) {
+  const L = r.sim?.player_link || {}, K = { points: "ქულები", rebounds: "მოხსნები", blocks: "ბლოკები" };
+  return ["away", "home"].flatMap((s) => Object.keys(K).filter((k) => L[s]?.[k]).map((k) => ({ s, k: K[k], team: L[s][k].team, move: Math.round((L[s][k].factor - 1) * 100) })));
+}
+
 /* ---- HTML ---- */
+function tsLinkHtml(r, a, h) {
+  const x = tsLinks(r); if (!x.length) return "";
+  const say = (m) => (m > 0 ? `<b class="up">${m}%-ით მეტი</b>` : m < 0 ? `<b class="down">${-m}%-ით ნაკლები</b>` : "არ იცვლება");
+  return `<h3>როგორ მოქმედებს ეს მოთამაშეებზე</h3><p class="sc-p">მოთამაშეებს ერთად იმაზე მეტი მოხსნა ვერ ექნებათ, რამდენსაც მათი გუნდი გააკეთებს. ამიტომ თითო მოთამაშის რიცხვს გუნდის რიცხვთან ვადარებთ და თუ ჯამი არ ემთხვევა, მოთამაშის მოლოდინი იცვლება. ეს უკვე შედის პროგნოზებშიც და ტვინის გათვლებშიც.</p>
+    <div class="table-wrap sc-w"><table><thead><tr><th>გუნდი</th>${["ქულები", "მოხსნები", "ბლოკები"].map((k) => `<th class="num">${k}</th>`).join("")}</tr></thead><tbody>${[["away", a], ["home", h]].map(([s, t]) => `<tr><td><b>${t}</b></td>${["ქულები", "მოხსნები", "ბლოკები"].map((k) => { const v = x.find((y) => y.s === s && y.k === k); return `<td class="num">${v ? say(v.move) : "–"}</td>`; }).join("")}</tr>`).join("")}</tbody></table></div>`;
+}
 function tsMainHtml(d) {
   const up = d.preds.filter((g) => g.final_home == null && d.tstats[g.game_id]).map((g) => d.tstats[g.game_id]), u = tsUnusual(up), rec = tsRecord(Object.values(d.tstats));
   const g = (r) => d.preds.find((x) => x.game_id === r.game_id), ab = (id) => esc(scTeam(d, id).abbreviation);
@@ -69,6 +81,7 @@ function tsGameHtml(g, d) {
       <tr><td>${h} იგებს და ტოტალი ${num(s.line_total)}-ზე მეტია / ნაკლებია</td><td class="num"><b>${p(s.home_over)} / ${p(s.home_under)}</b></td></tr>` : ""}</tbody></table></div>
     <h3>📊 გუნდების სტატისტიკა</h3><div class="table-wrap sc-w"><table><thead><tr><th></th>${col(a)}${col(h)}</tr></thead><tbody>
       ${TS_STATS.map(([k, l]) => `<tr><td>${l}</td>${cells("away", k)}${cells("home", k)}</tr>`).join("")}</tbody></table></div>
+    ${fin ? "" : tsLinkHtml(r, a, h)}
     <h3>შეამოწმე ნებისმიერი ხაზი</h3><div class="ts-calc"><select id="ts-t" aria-label="გუნდი"><option value="away">${a}</option><option value="home">${h}</option></select><select id="ts-k" aria-label="მაჩვენებელი">${TS_STATS.map(([k, l]) => `<option value="${k}"${k === "reb" ? " selected" : ""}>${l}</option>`).join("")}</select><input id="ts-l" type="number" step="0.5" min="0" inputmode="decimal" aria-label="ხაზი"></div><p class="sc-p" id="ts-out"></p>`;
 }
 function tsBind(g, d) {
@@ -79,4 +92,4 @@ function tsBind(g, d) {
   const start = () => { $l.value = (Math.floor(r.stats[$t.value][$k.value]) + 0.5).toFixed(1); show(); };
   $t.onchange = $k.onchange = start; $l.oninput = show; start();
 }
-if (typeof module !== "undefined") module.exports = { TS_STATS, tsOver, tsLine, tsUnusual, tsRecord };
+if (typeof module !== "undefined") module.exports = { TS_STATS, tsOver, tsLine, tsUnusual, tsRecord, tsLinks };
