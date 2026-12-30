@@ -1160,7 +1160,7 @@ function proposalFull(x, opt = {}) {
       ${brainBet(r, true)}
       <small class="muted">${x.usage ? `${fmtTok(x.usage.total)} ტოკენი` : ""}</small></div>`;
   return `<div class="alert watch wc wfull"><div class="top"><div class="who">${x.headshot ? `<img class="avatar" src="${esc(x.headshot)}" alt="" loading="lazy">` : ""}
-      <div><b class="click" data-player="${esc(x.player_id)}" style="cursor:pointer">${esc(x.name)}</b><small><b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b>${inTeam(x.player_id)} · ${esc(shortDay(x.proposal_date))}${routeTag(x.why_picked)}</small></div></div></div>
+      <div><b class="click" data-player="${esc(x.player_id)}" style="cursor:pointer">${esc(x.name)}</b><small><b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(window.NBA.teamAbbr(x.player_id))} · ${esc(shortDay(x.proposal_date))}${routeTag(x.why_picked)}</small></div></div></div>
     ${pos ? verdictBox(pa) : PTOP}
     ${heroBox({ brief: !!pos, outlook: x.outlook, line: x.line, bet: r.bet, grade: x.grade, actual: x.actual, actual_minutes: x.actual_minutes,
       expected: x.expected, confidence: x.confidence, date: x.next_game_date || x.proposal_date, player: x.player_id, stat: x.stat, r })}

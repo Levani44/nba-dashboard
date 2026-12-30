@@ -56,7 +56,7 @@ function verdict(c) {
   if (!isSide(side) || !st || c.graded) return null;
   const pickTxt = (o, l = c.line) => `${o === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${l != null ? Number(l) : ""}`.trim(), mine = pickTxt(side);
   const pct = (x) => (x == null ? null : Math.round(x * 100)), name = c.name || "მოთამაშე", out = { title: "", tone: "mute", lines: [], cases: [], others: [], foot: "" };
-  const feel = (q) => (q == null ? "" : q < 0.55 ? `ტვინის შანსი ${pct(q)}%-ია, ანუ თითქმის ნახევარი ნახევარზე. ეს სუსტი არჩევანია.` : q < 0.6 ? `ტვინის შანსი ${pct(q)}%-ია, ანუ უპირატესობა მცირეა.` : `ტვინის შანსი ${pct(q)}%-ია, ანუ ამ მხარეს უფრო ენდობა.`);
+  const feel = (q) => (q == null ? "" : q < 0.55 ? `ტვინის შანსი ${pct(q)}%-ია, ანუ თითქმის ორმოცდაათი ორმოცდაათზე. ეს სუსტი არჩევანია.` : q < 0.6 ? `ტვინის შანსი ${pct(q)}%-ია, ანუ უპირატესობა მცირეა.` : `ტვინის შანსი ${pct(q)}%-ია, ანუ ამ მხარეს უფრო ენდობა.`);
   const add = (...l) => out.lines.push(...l.filter(Boolean));
   if (isOver(c)) { out.title = b.placed ? `ფსონი დადებულია: ${mine}` : `ფსონი არ დაიდო (${mine})`; out.tone = b.placed ? "good" : "mute";
     add(b.placed ? "მატჩი დაიწყო, შედეგს ველოდებით." : b.why_not ? `${noDot(b.why_not)}.` : ""); return out; }
