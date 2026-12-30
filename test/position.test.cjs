@@ -1,7 +1,7 @@
 "use strict";
 /* the opened bet at a glance: every fact is turned towards OUR side */
 const assert = require("node:assert/strict"), test = require("node:test");
-const { sideWords, factorDir, noEcho, riskDir, riskInGame, position } = require("../position.js");
+const { sideWords, factorDir, noEcho, riskDir, riskInGame, position, verdict } = require("../position.js");
 const NOW = Date.parse("2026-12-30T21:00:00Z"), TIP = Date.parse("2026-12-31T00:00:00Z");
 const at = (m) => new Date(TIP - m * 60000 + 4 * 36e5).toISOString().slice(11, 16);
 const base = () => ({ prob: 0.6, bet: { side: "under", implied: 0.6198, placed: false }, stage: { state: "confident" }, waiting_on: [], plan: [],
@@ -9,7 +9,9 @@ const base = () => ({ prob: 0.6, bet: { side: "under", implied: 0.6198, placed: 
     { k: "ფორმა", text: "ეს ნაკლებისკენ სწევს.", effect: "-", weight: 2 }, { k: "დასვენება", text: "ნეიტრალურია.", effect: "0", weight: 1 }] },
   risks: [{ what: "Jalen Duren-მა შეიძლება ვერ ითამაშოს.", check: "სტატუსი 03:30-ზე გახდება ცნობილი.", effect: "მოლოდინი დაახლოებით 2.2 დარჩება და არჩევანი არ შეიცვლება.", chance_pct: 42 },
     { what: "შეიძლება 8-9-ჯერ ისროლოს.", check: "ამას მხოლოდ თამაშის დროს გავიგებთ.", effect: "ნაკლები სავარაუდოდ წააგებს.", chance_pct: 30 }] });
-const run = (r, o = {}) => position({ r, outlook: "under", name: "Daniss Jenkins", tip: TIP, now: NOW, at, dec: "1.61", ...o });
+const PLAY = { "Jalen Duren": 0.58, "Alperen Sengun": 0.615, "Tari Eason": 0.615 }, play = (n) => (PLAY[n] ? { play: PLAY[n], n: 239, missed: 92 } : null);
+const args = (r, o) => ({ r, outlook: "under", line: 2.5, name: "Daniss Jenkins", tip: TIP, now: NOW, at, dec: "1.61", play, ...o });
+const run = (r, o = {}) => position(args(r, o)), say = (r, o = {}) => verdict(args(r, o));
 
 test("for an under, + is against the bet; for an over it is for it", () => {
   const f = { effect: "+" };
@@ -24,29 +26,47 @@ test("strongest first, a low price is one small argument against, neutral named 
   assert.deepEqual(x.cons.map((f) => f.k), ["ტრავმები", "კოეფიციენტი დაბალია"]);
   assert.deepEqual(x.neutral, ["დასვენება"]);
 });
-test("a chosen side: says that the bet is not placed yet, why, and when", () => {
+test("a chosen side: the pick, how strong it is, when it is placed", () => {
+  const v = say(base());
+  assert.equal(v.title, "ვირჩევთ: ▼ ნაკლები 2.5");
+  assert.match(v.lines.join(" "), /60%-ია, ანუ ამ მხარეს უფრო ენდობა.*03:30-ზე დაიდება/);
   const x = run(base());
-  assert.match(x.next.head, /ჯერ არ დადებულა, რადგან სასტარტო ხუთეულები.*03:30/);
-  assert.deepEqual(x.next.rows.map((k) => k.res), ["ფსონი იდება", "არჩევანი არ იცვლება", "ტვინი თავიდან იფიქრებს", "ფსონი აღარ იდება"]);
-  assert.deepEqual(x.inGame.map((k) => k.dir), ["hurt"]);
+  assert.deepEqual([x.pre.length, x.inGame.map((k) => k.dir)], [1, ["hurt"]]);
 });
-test("waiting: the plan decides, the awaited player is not listed twice", () => {
-  const r = { ...base(), stage: { state: "waiting" }, waiting_on: ["Jalen Duren"], plan: [{ if: { "Jalen Duren": "plays" }, outlook: "under" }, { if: { "Jalen Duren": "out" }, outlook: "skip" }] };
-  const x = run(r);
-  assert.match(x.next.head, /ითამაშებს თუ არა Jalen Duren/);
-  assert.deepEqual(x.next.rows.map((k) => k.res), ["ფსონი იდება", "ფსონი აღარ იდება", "ტვინი თავიდან იფიქრებს", "ფსონი აღარ იდება"]);
+test("waiting: every case with its chance, the likelier one is the conclusion", () => {
+  const smart = { ...base(), prob: 0.51, stage: { state: "waiting" }, readiness: "waiting", waiting_on: ["Alperen Sengun"], inputs: { mates: { "Tari Eason": "unsure", "Alperen Sengun": "unsure", "Kevin Durant": "out" } },
+    plan: [{ if: { "Alperen Sengun": "out" }, outlook: "over", prob: 0.59, expected: 4.2 }, { if: { "Alperen Sengun": "plays" }, outlook: "under", prob: 0.54, expected: 3.3 }] };
+  const v = say(smart, { outlook: "over", line: 3.5, name: "Marcus Smart" });
+  assert.deepEqual(v.cases.map((x) => [x.pct, x.res, x.note]), [[62, "▼ ნაკლები 3.5", "მოლოდინი 3.3, ტვინის შანსი 54%"], [38, "▲ მეტი 3.5", "მოლოდინი 4.2, ტვინის შანსი 59%"]]);
+  assert.match(v.title, /Alperen Sengun წყვეტს/);
+  assert.match(v.lines.join(" "), /უფრო მოსალოდნელია \(62%\), რომ მხარე შეიცვლება და ▼ ნაკლები 3\.5 იქნება\. ტვინის შანსი 54%-ია.*სუსტი/);
+  assert.deepEqual(v.others.map((x) => [x.name, x.pct]), [["Tari Eason", 62]]);
+  assert.match(v.others[0].text, /არ დაუწერია/);
+  const blind = say(smart, { outlook: "over", play: () => null });   // no chance known: no conclusion is invented
+  assert.deepEqual([blind.cases.map((x) => x.pct), blind.lines.length], [[null, null], 1]);
 });
-test("placed, started and no-bet cards never promise a bet", () => {
-  assert.match(run({ ...base(), stage: { state: "final_yes" }, bet: { placed: true } }).next.head, /დადებულია/);
-  assert.equal(run(base(), { now: TIP + 1 }).next, null);
+test("two open players: the chances are multiplied", () => {
+  const plan = [["plays", "plays", "under"], ["plays", "out", "under"], ["out", "plays", "skip"], ["out", "out", "skip"]].map(([a, b, outlook]) => ({ if: { "Alperen Sengun": a, "Jalen Duren": b }, outlook }));
+  const v = say({ ...base(), stage: { state: "waiting" }, waiting_on: ["Alperen Sengun", "Jalen Duren"], plan });
+  assert.deepEqual(v.cases.map((x) => x.pct), [36, 26, 22, 16]);
+  assert.match(v.lines[0], /62%\), რომ ▼ ნაკლები 2\.5 დარჩება/);
+});
+test("a sure pick: an open player changes nothing, with his chance", () => {
+  const v = say({ ...base(), readiness: "confident", inputs: { mates: { "Jalen Duren": "unsure" } } });
+  assert.deepEqual(v.others, [{ name: "Jalen Duren", pct: 58, text: "ტვინის აზრით ეს არჩევანს არ ცვლის." }]);
+});
+test("placed, started, stopped and no-bet cards never promise a bet", () => {
+  assert.match(say({ ...base(), stage: { state: "final_yes" }, bet: { placed: true } }).title, /დადებულია/);
+  assert.match(say(base(), { now: TIP + 1 }).title, /არ დაიდო/);
   assert.equal(run(base(), { now: TIP + 1 }).inGame.length, 0);
-  assert.equal(run({ ...base(), stage: { state: "final_no", text: "ხაზი შეიცვალა" } }).next.rows.length, 0);
-  const off = run({ ...base(), stage: { state: "doubtful", text: "ხაზი შეიცვალა (3.5 → 4.5) და არჩევანი აზრს კარგავს" } });
-  assert.match(off.next.head, /^ახლა ფსონი არ იდება\. ხაზი შეიცვალა/);
-  assert.deepEqual([off.next.rows.length, off.inGame.length], [0, 0]);
-  assert.match(run({ ...base(), stage: { state: "doubtful", kind: "doubt" } }).next.head, /სატესტო ფსონია.*03:40/);
-  assert.equal(run(base(), { outlook: "skip" }), null);
+  const off = { ...base(), stage: { state: "doubtful", text: "ხაზი შეიცვალა (3.5 → 4.5)" } };
+  assert.deepEqual([say(off).title, say(off).lines[0], run(off).inGame.length], ["ახლა არ ვდებთ", "ხაზი შეიცვალა (3.5 → 4.5).", 0]);
+  const d = say({ ...base(), stage: { state: "doubtful", kind: "doubt" } });
+  assert.match(d.title + d.lines.join(" "), /მხოლოდ სატესტოდ.*03:40/);
+  assert.equal(say(base(), { graded: true }), null);
+  assert.equal(say(base(), { outlook: "skip" }), null);
 });
+test("grammar: an object keeps its verb", () => assert.equal(sideWords("მეტი დრო პასების რაოდენობას მეტისკენ სწევს.", "over"), "მეტი დრო პასების რაოდენობას ჩვენი ფსონის სასარგებლოდ სწევს."));
 test("risk direction from the brain's own words, unknown stays unknown", () => {
   const d = (effect, side = "under") => riskDir({ effect }, side);
   assert.equal(d("მოლოდინი 5.3-დან დაახლოებით 7.5 ქულამდე გაიზრდება და ნაკლები სავარაუდოდ წააგებს."), "hurt");

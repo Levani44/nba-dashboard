@@ -54,28 +54,6 @@ function betWhy(p, need, dec) {
     : p < need ? `აქ ${p} ნაკლებია ${need}-ზე, ანუ კოეფიციენტი ცოტას იხდის: 100 ასეთ ფსონზე, თითოზე ${BET_GEL} ლარით, დაახლოებით ${-sum} ლარს წავაგებდით.`
     : `აქ ${p} მეტია ${need}-ზე, ანუ კოეფიციენტი საკმარისს იხდის: 100 ასეთ ფსონზე, თითოზე ${BET_GEL} ლარით, დაახლოებით ${sum} ლარს მოვიგებდით, თუ ტვინი მართალია.`);
 }
-/* pure: why a bet is doubtful / waits, what is still open and what each outcome does to it (Levan 2026-12-29). The reasons are the
-   brain's own texts (paper_bets.details.why, result.waiting_on / plan / risks); what happens next are the rules of agents/stages.py.
-   tm = (minutes before tip) -> "04:40". -> [[title, [sentences]]]; the risks come last, only the opened bet shows them */
-function betDoubt(r, tm) {
-  if (!["doubt", "wait"].includes(r.state)) return [];
-  const b = r.b, i = b.info || {}, name = b.name || b.player_name, dot = (t) => { const x = String(t || "").trim(); return x && !/[.!?]$/.test(x) ? x + "." : x; };
-  const st = (v) => Object.entries(i.mates || {}).filter((x) => x[1] === v).map((x) => x[0]), gone = st("out");
-  const names = [...new Set([...(i.waiting_on || []), ...st("unsure")])], plan = (i.plan || []).filter((p) => p && p.if), side = (o) => (o === "over" ? "მეტი" : "ნაკლები"), out = [];
-  const why = [i.conflict, b.details?.why].filter(Boolean).map(dot);
-  if (r.state === "wait") out.push(["რას ველოდებით", [dot(r.why)]]);
-  if (why.length) out.push([r.state === "wait" ? "რატომ აირჩია ტვინმა" : "რატომ არის საეჭვო", why]);
-  if (r.state === "doubt") out.push(["რა ირკვევა", [(names.length ? `ჯერ უცნობია, ${names.length > 1 ? "ითამაშებენ" : "ითამაშებს"} თუ არა ${dot(names.join(", "))}` : "კონკრეტულ ამბავს არ ველოდებით, უბრალოდ ორივე მხარეს არის არგუმენტი. მატჩამდე მხოლოდ იმას ვამოწმებთ, ვინ ითამაშებს.")
-    + (gone.length ? ` ტვინმა უკვე გაითვალისწინა, რომ არ ${gone.length > 1 ? "ითამაშებენ" : "ითამაშებს"}: ${dot(gone.join(", "))}` : "")]]);
-  const next = plan.map((p) => `თუ ${Object.entries(p.if).map(([n, v]) => `${n} ${v === "out" ? "არ ითამაშებს" : "ითამაშებს"}`).join(" და ")}: ${p.outlook === "skip" ? "ფსონი აღარ იქნება" : p.outlook === b.side ? "ფსონი რჩება" : `ფსონი შეიცვლება, იქნება ${side(p.outlook)}`}.${p.why ? ` ${dot(p.why)}` : ""}`);
-  if (r.state === "doubt") next.push(`თუ არაფერი შეიცვალა: ფსონი დაახლოებით ${tm(20)}-ზე დაიდება.`);
-  if (r.state === "doubt" || !plan.length) next.push(`თუ ${names.length && !plan.length ? `${names.join(" ან ")} ითამაშებს ან საბოლოოდ გამოაკლდება, ან სხვა ` : ""}მნიშვნელოვანი მოთამაშე მოულოდნელად გამოაკლდა ან დაბრუნდა${typeof i.expects_starter === "boolean" ? `, ან ${name} ${i.expects_starter ? "სასტარტო ხუთეულში არ აღმოჩნდა" : "სასტარტო ხუთეულში აღმოჩნდა"}` : ""}: ტვინი თავიდან იფიქრებს და ფსონი დარჩება, მხარეს შეიცვლის ან გაუქმდება. თუ ვეღარ მოასწრებს, ფსონი არ დაიდება.`);
-  next.push(`თუ ${name} თვითონ არ ითამაშებს: ფსონი არ იქნება.`);
-  out.push(["რა შეცვლის ფსონს", next]);
-  const risks = (i.risks || []).filter((k) => k && k.what).map((k) => [dot(k.what), k.chance_pct != null ? `შანსი დაახლოებით ${Math.round(k.chance_pct)}%.` : "", dot(k.effect), dot(k.check)].filter(Boolean).join(" "));
-  if (risks.length) out.push(["რისკები", risks]);
-  return out;
-}
 /* pure: 🔗 combined bets (table parlay_bets, agents/parlays.py) per test and size: how many came in, units, the same picks bet one by one with the same money */
 function parlaySum(rows) {
   const out = {};
@@ -86,7 +64,7 @@ function parlaySum(rows) {
   }
   return Object.values(out).sort((a, b) => a.source.localeCompare(b.source) || a.size - b.size);
 }
-if (typeof module !== "undefined") module.exports = { parlaySum, betNights, betSum, betP, betBand, betNeed, betWhy, betDoubt, betKind };
+if (typeof module !== "undefined") module.exports = { parlaySum, betNights, betSum, betP, betBand, betNeed, betWhy, betKind };
 
 const BET_STATE = { placed: ["✅ დადებულია", "good"], pending: ["🎯 არჩეულია", "info"], doubt: ["⚠️ საეჭვოა", "warn"], wait: ["⏳ ამბავს ველოდებით", "warn"], live: ["🏀 მატჩი დაიწყო", "info"], off: ["🚫 გაუქმდა", "mute"],
   won: ["✓ მოიგო", "good"], lost: ["✗ წააგო", "bad"], push: ["= ფრე", "mute"], void: ["არ ითამაშა", "mute"] };
@@ -102,10 +80,11 @@ const betPill = (b) => pill(`${b.side === "over" ? "▲ მეტი" : "▼ ნ
 const betFull = (d, id) => { const t = d.teams[id]; return t ? `<span class="team bt-team">${t.logo_url ? `<img src="${esc(t.logo_url)}" alt="" loading="lazy">` : ""}${esc(t.display_name)}</span>` : ""; };
 const betVs = (d, b) => { const g = d.games[b.game_id]; if (!g) return ""; const home = g.home_team_id === b.team_id, o = d.teams[home ? g.away_team_id : g.home_team_id]; return o ? `${esc(o.abbreviation)}-თან ${home ? "სახლში" : "გასვლაზე"}` : ""; };
 
-const doubtHtml = (r, card) => { const at = (min) => (r.tip ? geTip(new Date(+new Date(r.tip) - min * 60000).toISOString()).split(" ").pop() : "მატჩის წინა შემოწმება"), l = betDoubt(r, at).filter(([t]) => card || !["რისკები", "რატომ არის საეჭვო", "რატომ აირჩია ტვინმა"].includes(t))   // the reason itself stands in the row;
-  return l.map(([t, x]) => `<div class="bt-dq"><b>${esc(t)}</b>${x.length > 1 ? `<ul>${x.map((y) => `<li>${esc(y)}</li>`).join("")}</ul>` : `<p>${esc(x[0])}</p>`}</div>`).join(""); };
+/* the same conclusion as on top of the opened card: who is still open, with what chance, and what happens then */
+const betVerdict = (r) => { const i = r.b.info; if (!i || !["pending", "doubt", "wait"].includes(r.state)) return "";
+  return verdictBox(posArgs({ r: { ...i, inputs: { mates: i.mates } }, outlook: i.outlook, line: i.line, name: r.b.name, player: r.b.player_id, date: r.tip || r.b.game_date }), { small: true }); };
 function betRow(d, r, card) {   // card = the opened bet: there the break-even percent is also explained in words
-  const b = r.b, e = r.early, s = BET_STATE[r.state] || [r.state, "mute"], p = betP(b), need = betNeed(b), dq = doubtHtml(r, card);
+  const b = r.b, e = r.early, s = BET_STATE[r.state] || [r.state, "mute"], p = betP(b), need = betNeed(b), dq = card ? "" : betVerdict(r);
   const moved = e && (e.side !== b.side || Number(e.line) !== Number(b.line) || decOdds(e.odds) !== decOdds(b.odds));
   const hand = !e ? "" : r.state === "off" ? "23:00-ზე დადებული იყო" : moved ? `23:00-ზე: ${SIDE_KA[e.side]} ${num(e.line)} · ${esc(decOdds(e.odds))}` : ["pending", "doubt", "wait"].includes(r.state) ? "23:00-ზეც ეს იყო" : "";
   return `<div class="bt-row click ${r.state}" data-bet="${esc(r.key)}" tabindex="0" role="button">
@@ -113,7 +92,7 @@ function betRow(d, r, card) {   // card = the opened bet: there the break-even p
     <div class="bt-pick">${betPill(b)} <b>${esc(decOdds(b.odds))}</b>${hand ? `<small class="muted">🖐 ${hand}</small>` : ""}</div>
     <div class="bt-src">${p != null ? `<span class="bt-p">${pill(p + "%", BANDS[betBand(b)][1])} <small>ტვინის აზრით მოვა</small></span>${need != null ? `<small class="muted">წაგებაში რომ არ დავრჩეთ, საჭიროა ${need}%</small>` : ""}` : ""}<small class="muted">${b.source === "signal" ? "👁 ჩემი სიგნალი" : "💡 ტვინის შეთავაზება"}</small>${BET_CONF[b.details?.confidence] ? `<small class="muted">ტვინის დარწმუნება: ${BET_CONF[b.details.confidence]}</small>` : ""}</div>
     <div class="bt-st">${pill(s[0], s[1])}${dq && !card ? `<small class="bt-ask">რა შეცვლის?</small><div class="bt-tip">${dq}</div>` : ""}${b.actual != null ? `<small>გამოვიდა <b>${num(b.actual, 0)}</b> <span class="minl">${num(b.actual_minutes, 0)}min</span></small>` : r.why && !dq ? `<small class="muted">${esc(r.why)}</small>` : ""}</div>
-    <span class="bt-go">›</span>${!card && b.details?.why && ["sure", "test", "wait"].includes(betKind(r)) && (!b.result || betKind(r) === "test") ? `<div class="bt-rs">${betKind(r) === "test" ? "🧪" : "💬"} ${esc(b.details.why)}</div>` : ""}${card && dq ? `<div class="bt-why bt-dw">${dq}</div>` : ""}${card && p != null && need != null ? `<div class="bt-why">${esc(betWhy(p, need, Number(decOdds(b.odds))))}</div>` : ""}</div>`;
+    <span class="bt-go">›</span>${!card && b.details?.why && ["sure", "test", "wait"].includes(betKind(r)) && (!b.result || betKind(r) === "test") ? `<div class="bt-rs">${betKind(r) === "test" ? "🧪" : "💬"} ${esc(b.details.why)}</div>` : ""}${card && p != null && need != null ? `<div class="bt-why">${esc(betWhy(p, need, Number(decOdds(b.odds))))}</div>` : ""}</div>`;
 }
 /* bets on teams (four separate tests, agents/game_predict.py): counted apart, as in Telegram */
 function teamBetTxt(d, b) {
@@ -183,7 +162,7 @@ async function betsView() {
   const openHtml = openDates.map((date) => { const rows = (open.find((n) => n.date === date)?.rows || []).filter(pass);
     return `<div class="card bt-night"><h2>${esc(fmtDay(date))}</h2>
       ${rows.length ? group(rows) : !whole ? `<p class="muted">ამ ფილტრით ფსონი არ არის.</p>` : `<p class="muted">ტვინს არჩევანი ჯერ არ აქვს. მთავარი ანალიზი 23:00-ზე კეთდება.</p>`}
-      ${rows.some((r) => ["pending", "doubt"].includes(r.state)) ? `<p class="muted small bt-note">${rows.some((r) => r.state === "pending") ? "🎯 არჩეულია: მატჩამდე დაახლოებით 30 წუთით ადრე ბოლოჯერ შემოწმდება და დაიდება. " : ""}${rows.some((r) => r.state === "doubt") ? "⚠️ საეჭვოა: რა ირკვევა და რა შეცვლის ფსონს, ჩანს მაუსის მიტანაზე ან ფსონის გახსნაზე." : ""}</p>` : ""}
+      ${rows.some((r) => ["pending", "doubt"].includes(r.state)) ? `<p class="muted small bt-note">${rows.some((r) => r.state === "pending") ? "🎯 არჩეულია: მატჩამდე დაახლოებით 30 წუთით ადრე ბოლოჯერ შემოწმდება და დაიდება. " : ""}${rows.some((r) => r.state === "doubt") ? "⚠️ საეჭვოა: ვინ არის უცნობი, რა შანსით ითამაშებს და რა მოხდება მერე, ჩანს მაუსის მიტანაზე ან ფსონის გახსნაზე." : ""}</p>` : ""}
       ${teamBetsHtml(d, dayTeam(date))}</div>`; }).join("") || `<div class="card empty">ახლა ღია ფსონი არ არის. მთავარი ანალიზი 23:00-ზე კეთდება და ფსონები მერე გამოჩნდება.</div>`;
   const shown = btMore ? past : past.slice(0, 7);
   view.innerHTML = `
@@ -224,8 +203,10 @@ async function openBet(d, r) {
     $("#bt-pl").onclick = () => openPlayer(r.b.player_id);
     return;
   }
-  const opt = { next: !["doubt", "wait"].includes(r.state) };   // there the bet on top already says what is open
-  const full = {}, put = (k, html, x) => { full[k] = () => head + html(); Object.assign(full[k], x); return k; };
+  // the card itself has the player, the pick and the chance: on top only what the bet adds, and the percents explained on click
+  const p = betP(r.b), need = betNeed(r.b), bs = BET_STATE[r.state] || [r.state, "mute"], line = `<div class="bt-line">${betFull(d, r.b.team_id)} ${betPill(r.b)} <b>${esc(decOdds(r.b.odds))}</b> ${pill(bs[0], bs[1])}</div>`;
+  const opt = { why: p != null && need != null ? `<details class="po-sec"><summary><b>💰 რას ნიშნავს ${p}% და ${need}%</b></summary><p>${esc(betWhy(p, need, Number(decOdds(r.b.odds))))}</p></details>` : "" };
+  const full = {}, put = (k, html, x) => { full[k] = () => line + html(); Object.assign(full[k], x); return k; };
   const keys = c.t ? [c.t, ...c.more].map((t) => put("w" + t.id, () => watchFull(t, opt), { t })) : [put("p", () => proposalFull(c.x, opt), { px: c.x })];
   openWatch(keys[0], full, () => { window.NBA.clearCache(); betsView().then(() => openBet(d, r)); }, keys);
 }

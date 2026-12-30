@@ -293,6 +293,13 @@ const availability = () => cached("availability", async () => {
     if (r.category !== "none") out[r.player_id] ||= { ...r, pct: Math.round(r.miss_prob * 100) };
   return out;
 });
+/* chance that a player plays his next game, by name, ready for the cards (filled before the watch and bets pages are drawn) */
+let _play = {};
+async function loadPlay() {
+  const [av, p] = await Promise.all([availability(), players()]);
+  _play = Object.fromEntries(Object.values(av).map((a) => [p[a.player_id]?.full_name, { play: 1 - a.miss_prob, n: a.sample_n, missed: a.sample_missed, status: a.status }]));
+}
+const playChance = (name) => _play[name] || null;
 async function afterWindow(rows, p) {
   if (!rows.length) return {};
   const pids = [...new Set(rows.map((a) => a.player_id))];
@@ -427,7 +434,7 @@ async function brainBetLog() {
 /* what the brain wrote about the bets still ahead (only the few fields bets.js needs, the full answers are big) */
 async function betInfo(bets) {
   if (!bets.length) return;
-  const f = "id,player_id,outlook,line,next_game_date,waiting_on:result->waiting_on,plan:result->plan,risks:result->risks,conflict:result->>conflict,expects_starter:result->expects_starter,mates:result->inputs->mates", from = bets.map((b) => b.game_date).sort()[0];
+  const f = "id,player_id,outlook,line,next_game_date,waiting_on:result->waiting_on,plan:result->plan,risks:result->risks,conflict:result->>conflict,expects_starter:result->expects_starter,mates:result->inputs->mates,stage:result->stage,bet:result->bet,prob:result->prob,readiness:result->>readiness", from = bets.map((b) => b.game_date).sort()[0];
   const [pr, an, tr] = await Promise.all([sb("brain_proposals", { select: f + ",stat", status: "eq.ok", next_game_date: `gte.${from}`, order: "id.desc" }).catch(() => []),
     sb("tracked_analysis", { select: f + ",tracked_id", status: "eq.ok", next_game_date: `gte.${from}`, order: "id.desc" }).catch(() => []),
     sb("tracked_signals", { select: "id,stat" }).catch(() => [])]);
@@ -448,6 +455,7 @@ async function betsPage() {
       strategy: "not.in.(control,brain,brain_lean,brain_early,brain_doubt,brain_t_analysis,brain_t_20min,brain_t_change)", order: "game_date.asc" }).catch(() => []),
     apiCourtiq().then((d) => d.picks.filter((r) => !r.result)).catch(() => []),
     sb("parlay_bets", { select: "*", order: "game_date.desc" }).catch(() => null)]);
+  await loadPlay().catch(() => {});
   await betInfo(bets.filter((b) => !b.result && b.game_date >= todayET()));
   const team = [...spreads, ...totals].filter((b) => b.result !== "void").map((b) => ({ ...b, et_date: etDate(b.game_date) }));
   const named = (b) => ({ ...b, name: p[b.player_id]?.full_name || b.player_name, team: b.ciq ? b.team : t[b.team_id || p[b.player_id]?.team_id]?.abbreviation || "" });
@@ -486,6 +494,7 @@ async function betCard(b) {
 
 async function apiWatch(q) {
   const archived = q.archived === "1";
+  await loadPlay().catch(() => {});
   const rows = await sb("tracked_signals", { select: "*", active: `eq.${!archived}`, order: "created_at.desc" });
   if (!rows.length) return { archived, items: [], feed: archived ? [] : await watchFeed().catch(() => []), players: await players() };
   const [alerts, obs, feed, p, ot, an, brainRuns, reqs, props, marks, tg] = await Promise.all([
@@ -886,4 +895,4 @@ async function notifySet(alertId, active) {
   const a = getAuth();
   await rpc("dash_notify_set", { p_code: a.code, p_alert_id: alertId, p_active: active, p_by: a.name });
 }
-window.NBA = { betsPage, betCard, teamAbbr, crossViews, scores, scoreLines, gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
+window.NBA = { playChance, betsPage, betCard, teamAbbr, crossViews, scores, scoreLines, gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
