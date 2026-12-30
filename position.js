@@ -32,7 +32,7 @@ function position(c) {
   const r = c.r || {}, side = c.outlook, fs = (r.forecast?.factors || []).filter((f) => f && f.text), b = r.bet || {}, st = r.stage?.state;
   if (!isSide(side) || !fs.some((f) => factorDir(f, side))) return null;
   const pick = (d) => fs.filter((f) => factorDir(f, side) === d).sort((a, z) => (z.weight || 1) - (a.weight || 1))
-    .map((f) => ({ k: f.k, text: noEcho(sideWords(f.text, side)), weight: Math.min(3, Math.max(1, f.weight || 1)) }));
+    .map((f) => ({ k: f.k === "სხვა" ? "სხვა მიზეზი" : f.k, text: noEcho(sideWords(f.text, side)), weight: Math.min(3, Math.max(1, f.weight || 1)) }));
   const pros = pick(1), cons = pick(-1), p = r.prob ?? b.prob, sideKa = side === "over" ? "მეტი" : "ნაკლები";
   if (p != null && b.implied != null && b.side === side && c.dec && Math.round(p * 100) < Math.round(b.implied * 100)) cons.push({ k: "კოეფიციენტი დაბალია", weight: 1,
     text: `${c.dec}-ზე 100 ასეთი ფსონიდან ${Math.round(b.implied * 100)} მაინც უნდა მოვიდეს, რომ წაგებაში არ დავრჩეთ, ტვინი კი დაახლოებით ${Math.round(p * 100)}-ს ელის.` });
@@ -59,7 +59,7 @@ function position(c) {
       : `მხარე არჩეულია: ${sideKa}. ფსონი ჯერ არ დადებულა, რადგან სასტარტო ხუთეულები მატჩამდე დაახლოებით 30 წუთით ადრე ცხადდება. ბოლო შემოწმება დაახლოებით ${T30}-ზეა.`;
     if (st === "prelim") head = `ეს წინასწარი ვარაუდია, ტვინი მას საღამოს კიდევ გადახედავს. ${head}`;
     if (waiting) for (const x of plan) add(`თუ ${Object.entries(x.if).map(([n, v]) => `${n} ${v === "out" ? "არ ითამაშებს" : "ითამაშებს"}`).join(" და ")}`,
-      x.outlook === "skip" ? "ფსონი აღარ იდება" : x.outlook === side ? "ფსონი იდება" : `ფსონი შეიცვლება: ${x.outlook === "over" ? "მეტი" : "ნაკლები"}`, x.outlook === "skip" ? "bad" : x.outlook === side ? "good" : "warn", x.why || "");
+      x.outlook === "skip" ? "ფსონი აღარ იდება" : x.outlook === side ? "ფსონი იდება" : `ფსონი შეიცვლება: ${x.outlook === "over" ? "მეტი" : "ნაკლები"}`, x.outlook === "skip" ? "bad" : x.outlook === side ? "good" : "warn", String(x.why || "").replace(/^თუ [^,]+,\s*(?:მაშინ\s+)?/, ""));
     else if (st !== "recheck") add("თუ არაფერი შეიცვალა", "ფსონი იდება", "good");
     const pre = risks.filter((k) => !k.inGame && !waits.some((n) => k.what.includes(last(n)))), self = pre.some((k) => k.dir === "void" && k.what.includes(last(name)));
     const RES = { void: ["ფსონი აღარ იდება", "bad"], help: ["ფსონს ამყარებს", "good"], hurt: ["ფსონს ასუსტებს", "warn"], same: ["არჩევანი არ იცვლება", "mute"] };

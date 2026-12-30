@@ -674,7 +674,7 @@ function integrityBar(r, late) {
 }
 /* where the decision stands (agents/stages.py, Levan 2026-12-19): forecast until the 🖐 decision (23:00-00:30, the bet he can
    make by hand) and the 🤖 final one (15-30 min before tip) */
-const STAGE_KA = { prelim: ["🕒 წინასწარი ვარაუდი", "mute"], confident: ["🎯 მხარე არჩეულია, რჩება ბოლო შემოწმება", "good"], waiting: ["⏳ ცნობას ელოდება", "warn"],
+const STAGE_KA = { prelim: ["🕒 წინასწარი ვარაუდი", "mute"], confident: ["🎯 არჩეულია, რჩება ბოლო შემოწმება", "good"], waiting: ["⏳ ცნობას ელოდება", "warn"],
   doubtful: ["⚠️ საეჭვოა, ფსონი არ არის", "mute"], recheck: ["🔄 თავიდან ფიქრობს", "warn"], final_yes: ["🤖 საბოლოო ფსონი", "good"], final_no: ["🤖 საბოლოო: ფსონი არ არის", "mute"] };
 const sideLine = (b) => `${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)}`;
 const stagePill = (r) => { const s = r?.stage?.state === "doubtful" && r.stage.kind === "doubt" ? ["⚠️ საეჭვოა, სატესტო ფსონი ცალკე ჯგუფში იდება", "warn"] : STAGE_KA[r?.stage?.state]; return s ? pill(s[0], s[1]) : ""; };
@@ -919,7 +919,8 @@ function gameBoxHtml(s, c) {
       let u = fav ? `ფავორიტია ${fav.abbr}, ${n1(m)} ქულით${pf != null ? ` (მოგების შანსი დაახლოებით ${Math.round(pf * 100)}%)` : ""}.` : "ბუკმეკერი გუნდებს თანაბრად აფასებს.";
       const bm = pj.blowout_minutes;
       kind.push(m < 6 ? "თანაბარი" : m < 10 ? "ერთი გუნდის მცირე უპირატესობით" : "ერთი გუნდის დიდი უპირატესობით");
-      if (m >= 10) tag(-1, "დიდი სხვაობით მოგების რისკი");
+      const bw = (r.forecast?.factors || []).find((f) => /^დიდი სხვაობით/.test(f.k || ""));   // a bench player may gain minutes then: the brain looked at this player
+      if (m >= 10) tag(bw ? ({ "+": 1, "-": -1 }[bw.effect] || 0) : -1, "დიდი სხვაობით მოგების რისკი");
       u += m < 6 ? " ამიტომ თამაში ბოლომდე თანაბარი უნდა იყოს და ძირითადი მოთამაშეები ჩვეულ წუთებს ითამაშებენ."
         : m < 10 ? " ამიტომ მცირე შანსია, რომ თამაში ადრე გადაწყდეს და ბოლო წუთებში სათადარიგოები ითამაშონ."
         : ` ამიტომ დიდი სხვაობით მოგების შანსი მაღალია და ძირითადმა მოთამაშეებმა ბოლო მეოთხედში შეიძლება ნაკლები ითამაშონ${bm ? `. ჩვენმა მოდელმა ამის გამო ${name}-ის წუთები ${n1(Math.abs(bm))}-ით ${bm < 0 ? "შეამცირა" : "გაზარდა"}` : ""}.`;
@@ -1203,9 +1204,10 @@ function conclusion(c) {
   const betTxt = side ? (b.placed ? `🎯 სატესტო ფსონი დაიდო${b.tier === "low" ? " (დაბალი საიმედოობა)" : ""}` : b.why_not ? (!played && notYet(b)) || `ფსონი არ დაიდო, რადგან ${esc(b.why_not)}` : "")
     : lean ? `🧪 საცდელი ფსონი დაიდო: ${b.side === "over" ? "▲ მეტი" : "▼ ნაკლები"} ${num(b.line)}${b.odds ? ` (${decOdds(b.odds)})` : ""}, ტვინის აზრით უპირატესობა მცირეა`
     : (b.why_not ? `მიზეზი: ${esc(b.why_not)}` : "");
+  const lowWhy = (String(c.betReason || "").split(/წინააღმდეგ\S*:?\s*/)[1] || "").replace(/^არგუმენტი\s+(?:(?:ის არის|ისაა), რომ\s+)?/, "");
   const why = (side && c.betReason ? `<div>რატომ: ${esc(proPart(c.betReason))}</div>` : "") + (b.placed && (c.prob ?? b.prob) != null ? `<div>${edgeTxt(b, c.prob)}</div>` : "")
-    + (b.tier === "low" ? `<div class="muted">„დაბალი საიმედოობა“ = ტვინი დარწმუნებული არ არის, რადგან: ${esc(String(c.betReason || "").split(/წინააღმდეგ\S*:?\s*/)[1] || "")}</div>` : "");
-  const cancel = side && c.cancelIf && !played ? `<div class="muted">⛔ გეგმა იცვლება, თუ ${esc(String(c.cancelIf).replace(/^თუ\s+/, ""))}</div>` : "";
+    + (b.tier === "low" && lowWhy ? `<div class="muted">„დაბალი საიმედოობა“ = ტვინი დარწმუნებული არ არის, რადგან: ${esc(lowWhy)}</div>` : "");
+  const cancel = side && c.cancelIf && !played ? `<div class="muted">⛔ ${/\S\s+თუ\s/.test(c.cancelIf) && !/^თუ\s/.test(c.cancelIf) ? "" : "გეგმა იცვლება, თუ "}${esc(String(c.cancelIf).replace(/^თუ\s+/, ""))}</div>` : "";
   const wait = played && !GRADE[c.grade] ? `<div class="muted">⏳ მატჩი გავიდა, შედეგი მალე ჩაიტვირთება</div>` : "";
   return `<div class="concl ${cls}"><b>📌 ${head}</b>${betTxt ? `<div class="cb">${betTxt}</div>` : ""}${why}${cancel}${wait}</div>`;
 }

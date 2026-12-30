@@ -521,3 +521,4 @@ tr.grow.g0 td { color: var(--good); }
 .fcast .fw { font-size: 11.5px; font-weight: 600; }
 @media (max-width: 640px) { .po-cols { grid-template-columns: 1fr; } }
 .ttile summary { flex-wrap: wrap; } .ttile summary > small { flex-basis: 100%; }
+.hstatus .pill { white-space: normal; }
