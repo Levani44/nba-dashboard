@@ -535,3 +535,10 @@ tr.grow.g0 td { color: var(--good); }
 .wmini .vd, .bt-tip .vd { margin: 6px 0 0; font-size: 13px; } .wmini .vd-t, .bt-tip .vd-t { font-size: 14px; } .bt-tip .vd { border: 0; padding: 0; background: none; }
 .bt-line { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 0 0 6px; padding-right: 40px; }
 @media (max-width: 640px) { .vd-c { grid-template-columns: 44px 1fr; } .vd-c > div:nth-child(3) { grid-column: 2; text-align: left; } }
+
+/* #/teambets */
+.tb-grid { grid-template-columns: repeat(auto-fill, minmax(min(100%, 460px), 1fr)); align-items: start; }
+.tb-h { margin: 14px 0 4px; font-size: 13.5px; }
+.tb-ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; } .tb-ul li { margin: 5px 0; }
+.tb-w th { position: static; } .tb-w td { vertical-align: top; } .tb-w th, .tb-w td { padding: 6px 5px; } .tb-w table, .tb-res table { font-size: 13px; }
+.tb-res .sc-w, .tb-card .sc-w { max-height: none; } .tb-w td, .tb-w th, .tb-res .sc-w th, .tb-res .sc-w td { white-space: normal; } .tb-res .sc-w th, .tb-res .sc-w td { padding: 7px 5px; }
