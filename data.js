@@ -850,6 +850,18 @@ async function scores() {
   const fullLines = up.length ? await cached("sc_full", () => sb("game_period_lines", { select: "id,game_id,provider,market,line,fetched_at", game_id: `in.(${up.join(",")})`, period: "eq.full", scope: "eq.game", kind: "eq.last" }), 60000) : [];
   return { preds, periodTotals, totalBets, spreadBets, fullLines, teams: t, betLines, half: Object.fromEntries(half.map((x) => [x.game_id, x])), tstats: Object.fromEntries(tstats.map((x) => [x.game_id, x])), bets: sbBuild(preds, betLines, bookSpreads) };
 }
+/* 🏀 #/teambets (teambets.js): test bets on teams, written by agents/team_bets.py */
+async function teamBets() {
+  const since = new Date(Date.now() - 6 * 864e5).toISOString();
+  const [bets, games, reports, t] = await Promise.all([
+    cached("tb_bets", () => sb("team_test_bets", { select: "id,source,game_id,period,market,scope,side,line,odds_dec,provider,our_number,prob,result,actual,profit", mode: "eq.live", game_date: `gte.${since}` }), 60000),
+    cached("tb_games", () => sb("team_bet_games", { select: "id,game_id,game_date,home_team_id,away_team_id,brain,brain_at,tree,review", game_date: `gte.${since}` }), 60000),
+    cached("tb_rep", () => sb("team_bet_reports", { select: "id,day,payload", order: "day.desc", limit: 1 }, { all: false }), 60000),
+    teams(),
+  ]);
+  const byGame = {}; for (const b of bets) (byGame[b.game_id] ||= []).push(b);
+  return { byGame, games, report: reports[0]?.payload || null, teams: t };
+}
 const scoreLines = (gid) => sb("game_period_lines", { select: "*", game_id: `eq.${gid}` });
 
 /* router compatible with the old /api paths */
@@ -896,4 +908,4 @@ async function notifySet(alertId, active) {
   const a = getAuth();
   await rpc("dash_notify_set", { p_code: a.code, p_alert_id: alertId, p_active: active, p_by: a.name });
 }
-window.NBA = { playChance, betsPage, betCard, teamAbbr, crossViews, scores, scoreLines, gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
+window.NBA = { playChance, betsPage, betCard, teamAbbr, crossViews, scores, teamBets, scoreLines, gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
