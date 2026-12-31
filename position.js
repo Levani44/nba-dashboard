@@ -50,7 +50,8 @@ function position(c) {
 /* 📌 the conclusion (Levan 2026-12-31: "unknown whether Tari Eason plays: what is the chance, and what then? no conclusion is drawn").
    Every player who is still open gets his chance to play (agents/availability.py: how players with the same status did this season),
    what the brain's plan does in each case, and which case is more likely. Nothing is invented: where the brain wrote no plan, it says so.
-   -> { title, tone, lines: [text], cases: [{ cond, pct, res, tone, note }], others: [{ name, pct, text }], foot } | null */
+   -> { title, tone, lines: [text], cases: [{ cond, pct, res, tone, note }], others: [{ name, pct, text, both: [{ cond, res, tone, note, why }] }], foot } | null */
+const plainWhy = (t) => String(t || "").replace(/^თუ [^,]+,\s*(?:მაშინ\s+)?/, "");   // the case is already named beside it
 function verdict(c) {
   const r = c.r || {}, side = c.outlook, b = r.bet || {}, st = r.stage?.state, p = r.prob ?? b.prob;
   if (side === "skip") return { title: isOver(c) ? "ამ მატჩზე ფსონი არ გვქონდა" : "არ ვდებთ", tone: "mute", cases: [], others: [], foot: "",
@@ -72,12 +73,15 @@ function verdict(c) {
   out.cases = cases.map(({ x, q }) => ({ cond: Object.entries(x.if).map(([n, v]) => `${n} ${v === "out" ? "არ ითამაშებს" : "ითამაშებს"}`).join(" და "), pct: pct(q),
     res: x.outlook === "skip" ? "არ ვდებთ" : pickTxt(x.outlook), tone: x.outlook === "skip" ? "mute" : x.outlook === "over" ? "good" : "bad",
     note: [x.expected != null ? `მოლოდინი ${x.expected}` : "", x.outlook !== "skip" && x.prob != null ? `ტვინის შანსი ${pct(x.prob)}%` : ""].filter(Boolean).join(", "),
-    why: String(x.why || "").replace(/^თუ [^,]+,\s*(?:მაშინ\s+)?/, "") }));
+    why: plainWhy(x.why) }));
   // still open, but in no case of the plan
   const covered = new Set(plan.flatMap((x) => Object.keys(x.if)));
   for (const n of openMates(r).filter((x) => !covered.has(x))) {
     const a = info(n), risk = (r.risks || []).find((k) => k?.what?.includes(lastName(n))), d = risk ? riskDir(risk, side) : "";
     if (!a && !wait.includes(n)) continue;   // no longer on the injury list
+    const said = (r.open_mates || []).find((k) => k?.name === n), both = [["plays", "თუ ითამაშებს"], ["out", "თუ არ ითამაშებს"]].filter(([k]) => said?.[k]?.why).map(([k, cond]) => { const x = said[k];   // the brain's words for both cases (since 2026-12-31)
+      return { cond, res: x.outlook === "skip" ? "არ ვდებთ" : isSide(x.outlook) ? pickTxt(x.outlook) : "", tone: x.outlook === "over" ? "good" : x.outlook === "under" ? "bad" : "mute", note: x.expected != null ? `მოლოდინი ${x.expected}` : "", why: plainWhy(x.why) }; });
+    if (both.length) { out.others.push({ name: n, pct: a ? pct(a.play) : null, text: r.readiness === "confident" ? "" : "როცა გაირკვევა, ტვინი თავიდან იფიქრებს.", both }); continue; }
     out.others.push({ name: n, pct: a ? pct(a.play) : null, text: r.readiness === "confident" ? (d === "void" ? "თუ არ ითამაშებს, ფსონი უქმდება." : "ტვინის აზრით ეს არჩევანს არ ცვლის.")
       : "ტვინს არ დაუწერია, ეს რას შეცვლის. როცა გაირკვევა, თავიდან იფიქრებს." });
   }
@@ -107,7 +111,7 @@ function verdictBox(c, { small = false } = {}) {
   const src = c.play && [...v.cases, ...v.others].some((x) => x.pct != null) ? openMates(c.r).map(c.play).find((a) => a?.n >= 10) : null;
   return `<div class="vd ${v.tone}">${small ? "" : `<h4>📌 დასკვნა</h4>`}<b class="vd-t">${esc(v.title)}</b>${v.lines.length ? `<p>${esc(v.lines.join(" "))}</p>` : ""}
     ${v.cases.map((x) => `<div class="vd-c"><b>${x.pct != null ? x.pct + "%" : "?"}</b><div>${esc(x.cond)}${small || !x.why ? "" : `<small>${esc(x.why)}</small>`}</div><div>${pill(x.res, x.tone)}${x.note ? `<small>${esc(x.note)}</small>` : ""}</div></div>`).join("")}
-    ${v.others.map((x) => `<div class="vd-c"><b>${x.pct != null ? x.pct + "%" : "?"}</b><div>${esc(x.name)} ითამაშებს<small>${esc(x.text)}</small></div></div>`).join("")}
+    ${v.others.map((x) => `<div class="vd-c"><b>${x.pct != null ? x.pct + "%" : "?"}</b><div>${esc(x.name)} ითამაშებს${(x.both || []).map((k) => `<div class="vd-b">${k.cond}: ${k.res ? pill(k.res, k.tone) : ""}${k.note ? ` <small>${esc(k.note)}</small>` : ""}${small ? "" : `<small>${esc(k.why)}</small>`}</div>`).join("")}${x.text ? `<small>${esc(x.text)}</small>` : ""}</div></div>`).join("")}
     ${src ? `<p class="vd-f">შანსი იქიდან მოდის, რომ ამ სეზონში ასეთი სტატუსით ${src.n}-დან ${src.n - src.missed}-მა ითამაშა.</p>` : ""}${v.foot && !small ? `<p class="vd-f">${esc(v.foot)}</p>` : ""}</div>`;
 }
 function positionBox(c, { top = 2 } = {}) {

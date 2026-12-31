@@ -45,6 +45,14 @@ test("waiting: every case with its chance, the likelier one is the conclusion", 
   const blind = say(smart, { outlook: "over", play: () => null });   // no chance known: no conclusion is invented
   assert.deepEqual([blind.cases.map((x) => x.pct), blind.lines.length], [[null, null], 1]);
 });
+test("another open player: both cases in the brain's words, his chance beside them", () => {
+  const r = { ...base(), stage: { state: "waiting" }, readiness: "waiting", waiting_on: ["Alperen Sengun"], inputs: { mates: { "Tari Eason": "unsure", "Alperen Sengun": "unsure" } }, plan: [{ if: { "Alperen Sengun": "out" }, outlook: "over" }, { if: { "Alperen Sengun": "plays" }, outlook: "under" }],
+    open_mates: [{ name: "Tari Eason", plays: { outlook: "over", expected: 3.6, why: "თუ Tari Eason ითამაშებს, პასები თითქმის არ იცვლება." }, out: { outlook: null, expected: null, why: "წუთი ემატება." } }] };
+  const [e] = say(r, { outlook: "over", line: 3.5, name: "Marcus Smart" }).others;
+  assert.deepEqual([e.name, e.pct, e.text], ["Tari Eason", 62, "როცა გაირკვევა, ტვინი თავიდან იფიქრებს."]);
+  assert.deepEqual(e.both, [{ cond: "თუ ითამაშებს", res: "▲ მეტი 3.5", tone: "good", note: "მოლოდინი 3.6", why: "პასები თითქმის არ იცვლება." }, { cond: "თუ არ ითამაშებს", res: "", tone: "mute", note: "", why: "წუთი ემატება." }]);
+  assert.match(say({ ...r, open_mates: [{ name: "Tari Eason" }] }, { outlook: "over" }).others[0].text, /არ დაუწერია/);
+});
 test("two open players: the chances are multiplied", () => {
   const plan = [["plays", "plays", "under"], ["plays", "out", "under"], ["out", "plays", "skip"], ["out", "out", "skip"]].map(([a, b, outlook]) => ({ if: { "Alperen Sengun": a, "Jalen Duren": b }, outlook }));
   const v = say({ ...base(), stage: { state: "waiting" }, waiting_on: ["Alperen Sengun", "Jalen Duren"], plan });
