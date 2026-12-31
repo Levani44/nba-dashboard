@@ -63,8 +63,9 @@ function verdict(c) {
   const add = (...l) => out.lines.push(...l.filter(Boolean));
   if (isOver(c)) { out.title = b.placed ? `ფსონი დადებულია: ${mine}` : `ფსონი არ დაიდო (${mine})`; out.tone = b.placed ? "good" : "mute";
     add(b.placed ? "მატჩი დაიწყო, შედეგს ველოდებით." : b.why_not ? `${noDot(b.why_not)}.` : ""); return out; }
-  const doubt = r.stage.kind === "doubt" && ["doubtful", "final_no"].includes(st);
-  if (b.placed) { out.title = `ფსონი დადებულია: ${mine}`; out.tone = "good"; add(feel(p)); out.foot = `თუ ${name} ან სხვა მნიშვნელოვანი მოთამაშე ბოლო წუთებში გამოაკლდება, ფსონი შეიძლება გაუქმდეს.`; return out; }
+  const doubt = r.stage.kind === "doubt" && ["doubtful", "final_no"].includes(st), h = r.stage.held;   // held = only the line moved, to our side: the 23:00 bet stays (stages.hand_held)
+  const held = h ? `ხაზი ჩვენს მხარეს გადავიდა (${h.line} → ${h.now}), ამიტომ ადრე დადებული ფსონი ძალაში რჩება.` : "";
+  if (b.placed) { out.title = `ფსონი დადებულია: ${mine}`; out.tone = "good"; add(held, feel(p)); out.foot = `თუ ${name} ან სხვა მნიშვნელოვანი მოთამაშე ბოლო წუთებში გამოაკლდება, ფსონი შეიძლება გაუქმდეს.`; return out; }
   if (["final_yes", "final_no", "doubtful"].includes(st) && !doubt) { out.title = st === "doubtful" ? "ახლა არ ვდებთ" : "არ ვდებთ"; add(`${noDot(st === "final_yes" ? b.why_not : r.stage.text) || "მიზეზი ჩაწერილი არ არის"}.`); return out; }
   const wait = st === "waiting" ? r.waiting_on || [] : [], plan = wait.length ? (r.plan || []).filter((x) => x && x.if) : [], info = (n) => (c.play ? c.play(n) : null);
   // the cases of the plan with their chance (two open players: the chances are multiplied)
@@ -97,7 +98,7 @@ function verdict(c) {
     }
     add(`პასუხი დაახლოებით ${T}-ზე გვეცოდინება.`);
   } else if (doubt) { out.title = `მხოლოდ სატესტოდ ვდებთ: ${mine}`; out.tone = "warn"; add(r.conflict ? `${noDot(r.conflict)}.` : "მომხრე და საწინააღმდეგო არგუმენტები თითქმის თანაბარია.", feel(p), `ფსონი დაახლოებით ${T}-ზე დაიდება.`); }
-  else { out.title = `${st === "prelim" ? "წინასწარ ვირჩევთ" : "ვირჩევთ"}: ${mine}`; out.tone = "good"; add(feel(p), st === "prelim" ? "საღამოს ტვინი კიდევ გადახედავს." : "", `ფსონი დაახლოებით ${T}-ზე დაიდება, როცა სასტარტო ხუთეულები გამოცხადდება.`); }
+  else { out.title = `${st === "prelim" ? "წინასწარ ვირჩევთ" : "ვირჩევთ"}: ${mine}`; out.tone = "good"; add(held, feel(p), st === "prelim" ? "საღამოს ტვინი კიდევ გადახედავს." : "", `ფსონი დაახლოებით ${T}-ზე დაიდება, როცა სასტარტო ხუთეულები გამოცხადდება.`); }
   const own = info(name);
   out.foot = `თუ ${name} თვითონ არ ითამაშებს${own && own.play < 0.9 ? ` (ითამაშებს ${pct(own.play)}% შანსით)` : ""}, ფსონი არ იქნება. თუ სხვა მნიშვნელოვანი მოთამაშე მოულოდნელად გამოაკლდება, ტვინი თავიდან იფიქრებს.`;
   return out;

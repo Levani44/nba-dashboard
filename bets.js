@@ -86,7 +86,7 @@ const betVerdict = (r) => { const i = r.b.info; if (!i || !["pending", "doubt", 
 function betRow(d, r, card) {   // card = the opened bet: there the break-even percent is also explained in words
   const b = r.b, e = r.early, s = BET_STATE[r.state] || [r.state, "mute"], p = betP(b), need = betNeed(b), dq = card ? "" : betVerdict(r);
   const moved = e && (e.side !== b.side || Number(e.line) !== Number(b.line) || decOdds(e.odds) !== decOdds(b.odds));
-  const hand = !e ? "" : r.state === "off" ? "23:00-ზე დადებული იყო" : moved ? `23:00-ზე: ${SIDE_KA[e.side]} ${num(e.line)} · ${esc(decOdds(e.odds))}` : ["pending", "doubt", "wait"].includes(r.state) ? "23:00-ზეც ეს იყო" : "";
+  const hand = !e ? "" : r.state === "off" ? "23:00-ზე დადებული იყო" : moved ? `23:00-ზე: ${SIDE_KA[e.side]} ${num(e.line)} · ${esc(decOdds(e.odds))}` : b.details?.held ? `ხაზი ჩვენს მხარეს გადავიდა (${num(b.details.held.line)} → ${num(b.details.held.now)}), 23:00-ის ფსონი ძალაშია` : ["pending", "doubt", "wait"].includes(r.state) ? "23:00-ზეც ეს იყო" : "";
   return `<div class="bt-row click ${r.state}" data-bet="${esc(r.key)}" tabindex="0" role="button">
     <div class="bt-who">${b.headshot ? `<img class="avatar" src="${esc(b.headshot)}" alt="" loading="lazy">` : ""}<div><b>${esc(b.name)}</b><span class="bt-from">${b.source === "signal" ? pill("👁 შენი სიგნალი", "mine") : pill("💡 ტვინის ნაპოვნი", "mute")}</span>${betFull(d, b.team_id)}<small class="muted">${esc(gameWhen(b.game_date, { game: b.game_id }))} · ${betVs(d, b)}</small></div></div>
     <div class="bt-pick">${betPill(b)} <b>${esc(decOdds(b.odds))}</b>${hand ? `<small class="muted">🖐 ${hand}</small>` : ""}</div>

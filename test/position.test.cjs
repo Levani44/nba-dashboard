@@ -95,3 +95,9 @@ test("the closing words are not repeated under the heading, the reason stays", (
   assert.equal(noEcho("ამიტომ ბაზარი ჩვენს ფსონს ოდნავ ამყარებს."), "ამიტომ ბაზარი ჩვენს ფსონს ოდნავ ამყარებს.");
 });
 test("the expectation stays: the choice does not change", () => assert.equal(riskDir({ effect: "მოლოდინი დაახლოებით 2.2 დარჩება, იმიტომ, რომ ის სხვა პოზიციაზე თამაშობს." }, "under"), "same"));
+test("the line moved to our side: the earlier bet stays in force and the card says so", () => {
+  const r = { ...base(), stage: { state: "confident", held: { line: 2.5, now: 1.5 } } };
+  assert.match(say(r).lines.join(" "), /ჩვენს მხარეს გადავიდა \(2\.5 → 1\.5\).*ძალაში რჩება/);
+  assert.match(say(r).title, /^ვირჩევთ/);
+  assert.doesNotMatch(say(base()).lines.join(" "), /ძალაში რჩება/);
+});
