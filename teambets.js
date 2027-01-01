@@ -66,7 +66,7 @@ function tbLinks(d, g) {
 function tbBrain(d, g) {
   const b = g.brain; if (!b) return "";
   const mv = (b.moves || []).filter((m) => m.why).map((m) => `<li>${m.who === "both" ? "ორივე გუნდი" : tbAb(d, g, m.who)}${Number(m.points) ? ` <b>${sgn(Number(m.points))}</b>` : ""}: ${esc(m.why)}</li>`).join("");
-  return `<h4 class="tb-h">🧠 როგორ წავა მატჩი, ტვინის აზრით</h4><p class="sc-p">${esc(b.story)}</p>${mv ? `<ul class="tb-ul">${mv}</ul>` : ""}${b.players_fit ? `<p class="sc-p">${esc(b.players_fit)}</p>` : ""}${b.quarters_why ? `<p class="sc-p">${esc(b.quarters_why)}</p>` : ""}`;
+  return `<h4 class="tb-h">🧠 როგორ წავა მატჩი, ტვინის აზრით</h4><p class="sc-p">${esc(b.story)}</p>${mv ? `<p class="sc-p">რა შეცვალა გუნდის სეზონის საშუალო ქულებთან შედარებით:</p><ul class="tb-ul">${mv}</ul>` : ""}${b.players_fit ? `<p class="sc-p">${esc(b.players_fit)}</p>` : ""}${b.quarters_why ? `<p class="sc-p">${esc(b.quarters_why)}</p>` : ""}`;
 }
 /* after the game: why a team scored more or less than we said */
 function tbReview(d, g) {
@@ -77,7 +77,7 @@ function tbReview(d, g) {
 }
 function tbTree(d, g) {
   const t = g.tree; if (!t?.home?.players?.length && !t?.away?.players?.length) return "";
-  const side = (s) => { const x = t[s]; if (!x?.players?.length) return ""; return `<div><h4 class="tb-h">${tbAb(d, g, s)}: გუნდზე ვწერთ ${num(x.pts)} ქულას, მოთამაშეების ჯამი ${num(x.players_pts)}</h4><p class="sc-p">${x.players.slice(0, 9).map((p) => `${esc(p.name)} <b>${num(p.points)}</b>`).join(", ")}</p></div>`; };
+  const side = (s) => { const x = t[s]; if (!x?.players?.length) return ""; return `<div><h4 class="tb-h">${tbAb(d, g, s)}: გუნდზე ვწერთ ${num(x.pts)} ქულას, მოთამაშეების ჯამი ${num(x.players_pts)}</h4><p class="sc-p">${x.players.slice(0, 9).map((p) => `${esc(p.name)} <b>${num(p.points)}</b>`).join(", ")}${x.out?.length ? `. არ ველოდებით: ${x.out.map(esc).join(", ")}` : ""}</p></div>`; };
   return `<div class="grid sc-two">${side("away")}${side("home")}</div>`;
 }
 function tbCard(d, g) {
