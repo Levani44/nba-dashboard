@@ -89,7 +89,7 @@ function betRow(d, r, card) {   // card = the opened bet: there the break-even p
   const hand = !e ? "" : r.state === "off" ? "23:00-ზე დადებული იყო" : moved ? `23:00-ზე: ${SIDE_KA[e.side]} ${num(e.line)} · ${esc(decOdds(e.odds))}` : b.details?.held ? `ხაზი ჩვენს მხარეს გადავიდა (${num(b.details.held.line)} → ${num(b.details.held.now)}), 23:00-ის ფსონი ძალაშია` : ["pending", "doubt", "wait"].includes(r.state) ? "23:00-ზეც ეს იყო" : "";
   return `<div class="bt-row click ${r.state}" data-bet="${esc(r.key)}" tabindex="0" role="button">
     <div class="bt-who">${b.headshot ? `<img class="avatar" src="${esc(b.headshot)}" alt="" loading="lazy">` : ""}<div><b>${esc(b.name)}</b><span class="bt-from">${b.source === "signal" ? pill("👁 შენი სიგნალი", "mine") : pill("💡 ტვინის ნაპოვნი", "mute")}</span>${betFull(d, b.team_id)}<small class="muted">${esc(gameWhen(b.game_date, { game: b.game_id }))} · ${betVs(d, b)}</small></div></div>
-    <div class="bt-pick">${betPill(b)} <b>${esc(decOdds(b.odds))}</b>${hand ? `<small class="muted">🖐 ${hand}</small>` : ""}</div>
+    <div class="bt-pick">${betPill(b)} <b>${esc(decOdds(b.odds))}</b>${hand ? `<small class="muted">🖐 ${hand}</small>` : ""}</div>${["placed", "pending", "doubt", "wait"].includes(r.state) ? siteRow(b.sites, b.side, b.line) : ""}
     <div class="bt-src">${p != null ? `<span class="bt-p">${pill(p + "%", BANDS[betBand(b)][1])} <small>ტვინის აზრით მოვა</small></span>${need != null ? `<small class="muted">წაგებაში რომ არ დავრჩეთ, საჭიროა ${need}%</small>` : ""}` : ""}${BET_CONF[b.details?.confidence] ? `<small class="muted">ტვინის დარწმუნება: ${BET_CONF[b.details.confidence]}</small>` : ""}</div>
     <div class="bt-st">${pill(s[0], s[1])}${dq && !card ? `<small class="bt-ask">რა შეცვლის?</small><div class="bt-tip">${dq}</div>` : ""}${b.actual != null ? `<small>გამოვიდა <b>${num(b.actual, 0)}</b> <span class="minl">${num(b.actual_minutes, 0)}min</span></small>` : r.why && !dq ? `<small class="muted">${esc(r.why)}</small>` : ""}</div>
     <span class="bt-go">›</span>${!card && b.details?.why && ["sure", "test", "wait"].includes(betKind(r)) && (!b.result || betKind(r) === "test") ? `<div class="bt-rs">${betKind(r) === "test" ? "🧪" : "💬"} ${esc(b.details.why)}</div>` : ""}${card && p != null && need != null ? `<div class="bt-why">${esc(betWhy(p, need, Number(decOdds(b.odds))))}</div>` : ""}</div>`;
@@ -211,6 +211,7 @@ async function openBet(d, r) {
     $("#bt-pl").onclick = () => openPlayer(r.b.player_id);
     return;
   }
+  (c.t || c.x).sites = r.b.sites;   // 🏦 bet365 / Cloudbet inside the opened card too
   // the card itself has the player, the pick and the chance: on top only what the bet adds, and the percents explained on click
   const p = betP(r.b), need = betNeed(r.b), bs = BET_STATE[r.state] || [r.state, "mute"], line = `<div class="bt-line">${betFull(d, r.b.team_id)} ${betPill(r.b)} <b>${esc(decOdds(r.b.odds))}</b> ${pill(bs[0], bs[1])}</div>`;
   const opt = { why: p != null && need != null ? `<details class="po-sec"><summary><b>💰 რას ნიშნავს ${p}% და ${need}%</b></summary><p>${esc(betWhy(p, need, Number(decOdds(r.b.odds))))}</p></details>` : "" };

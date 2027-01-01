@@ -546,3 +546,9 @@ tr.grow.g0 td { color: var(--good); }
 
 /* 💬 questions of the agents (talk.js) */
 .tk-q { border-top: 1px solid var(--line); padding: 10px 0 4px; } .tk-q p { margin: 6px 0; font-size: 13.5px; overflow-wrap: anywhere; }
+
+/* 🏦 our pick at bet365 and Cloudbet (sites.js) */
+.sites { display: grid; gap: 4px; padding: 8px 10px; background: var(--panel-2); border-radius: 8px; font-size: 13px; line-height: 1.45; }
+.sites a { color: var(--accent); text-decoration: underline; white-space: nowrap; display: inline-block; padding: 2px 0; }
+.sites small, .bt-row .sites small { display: inline; } .sites > small:first-child, .bt-row .sites > small:first-child { display: block; }
+.bt-row > .sites { grid-column: 1 / -1; order: 1; cursor: auto; } .alert .sites { margin: 8px 0; }

@@ -1109,6 +1109,7 @@ function watchFull(t, opt = {}) {
     ${pos ? verdictBox(pa) : PTOP}
     ${heroBox({ brief: !!pos, outlook: an?.outlook, line: an?.line, bet: r.bet, grade: an?.grade, actual: an?.actual, actual_minutes: an?.actual_minutes,
       expected: an?.expected, confidence: an?.confidence, date: an?.next_game_date, player: t.player_id, stat: t.stat, r })}
+    ${an && !GRADE[an.grade] ? siteRow(t.sites, an.outlook, an.line) : ""}
     ${!an ? `<p class="muted">${t.auto_status === "finished" ? "დაკვირვება დასრულდა, ტვინი აღარ აანალიზებს" : "ტვინის ანალიზი ჯერ არ არის"}</p>` : ""}
     ${pos || stageBox(r) + tgLog(t) + detailBlocks(r, an?.outlook, t.stat, "", k, !!an)}
     ${lessonLine(r)}${opt.why || ""}
@@ -1165,6 +1166,7 @@ function proposalFull(x, opt = {}) {
     ${pos ? verdictBox(pa) : PTOP}
     ${heroBox({ brief: !!pos, outlook: x.outlook, line: x.line, bet: r.bet, grade: x.grade, actual: x.actual, actual_minutes: x.actual_minutes,
       expected: x.expected, confidence: x.confidence, date: x.next_game_date || x.proposal_date, player: x.player_id, stat: x.stat, r })}
+    ${GRADE[x.grade] ? "" : siteRow(x.sites, x.outlook, x.line)}
     ${pos || stageBox(r) + tgLog(x) + routeBox(x.why_picked) + detailBlocks(r, x.outlook, x.stat, "", k, true)}
     ${lessonLine(r)}${opt.why || ""}
     ${pos ? "" : chatBox(x.alert_id)}
@@ -1359,6 +1361,7 @@ function watchMini(t) {
         ${f.over + f.under ? `<span>🎯 ხაზზე მეტი ${f.over} / ნაკლები ${f.under}</span>` : ""}</div>` : ""}
     ${lineNow || t.line_at_mark != null ? `<div class="mline">ბაზრის ხაზი: ${t.line_at_mark != null ? `<span class="muted">მონიშვნისას</span> <b>${num(t.line_at_mark)}</b>` : ""}${t.line_at_mark != null && lineNow ? ` <span class="arrow">→</span> ` : ""}${lineNow ? `<span class="muted">შემდეგი მატჩი (${esc(gameWhen(lineNow.date, { player: t.player_id }))})</span> <b>${num(lineNow.line)}</b>` : ""}</div>` : ""}
     ${an ? `<div class="pick">${pickPill(an.outlook, an.line, r.bet)}${GRADE[an.grade] ? ` ${pill(GRADE[an.grade][0] + factTxt(an.actual, an.actual_minutes), GRADE[an.grade][1])}` : ""}${an.expected != null ? `<span>მოლოდინი <b>${num(an.expected)}</b></span>` : ""}</div>` : ""}
+    ${an && !GRADE[an.grade] ? siteRow(t.sites, an.outlook, an.line) : ""}
     ${short || (an && !GRADE[an.grade] ? stageBox(r, true) : "")}
     ${r.headline && !short ? `<p class="hl">${esc(r.headline)}</p>` : ""}
     ${an && !short ? forecastBlock(r, an.next_game_date, t.player_id, an.outlook) : ""}
@@ -1371,7 +1374,7 @@ function proposalMini(x) {
   return miniCard({ key: `p${x.alert_id}_${x.proposal_date}`, headshot: x.headshot, name: x.name,
     sub: `<b class="statn">${esc(STAT_KA[x.stat] || x.stat)}</b> · ${esc(shortDay(x.proposal_date))}${routeTag(x.why_picked)}`,
     pick: `${pickPill(x.outlook, x.line, r.bet)}${GRADE[x.grade] ? ` ${pill(GRADE[x.grade][0] + factTxt(x.actual, x.actual_minutes), GRADE[x.grade][1])}` : ""}${x.expected != null ? `<span>მოლოდინი <b>${num(x.expected)}</b></span>` : ""}`,
-    stage: short || (GRADE[x.grade] ? "" : stageBox(r, true)),
+    stage: (GRADE[x.grade] ? "" : siteRow(x.sites, x.outlook, x.line)) + (short || (GRADE[x.grade] ? "" : stageBox(r, true))),
     hl: short ? "" : r.headline,
     fc: short ? "" : forecastBlock(r, x.next_game_date || x.proposal_date, x.player_id, x.outlook),
     concl: short ? "" : pConcl(x) });

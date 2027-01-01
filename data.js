@@ -454,6 +454,24 @@ async function talks() {
 }
 const learnReport = (kind) => sb("learn_reports", { select: "day,kind,payload", kind: `eq.${kind}`, order: "day.desc,kind.asc", limit: 1 }, { all: false }).then((r) => r[0] || null).catch(() => null);
 
+/* 🏦 tonight's lines at bet365 and Cloudbet (sites.js): { at(player, stat, date) } ; never stops a page */
+async function siteLines() {
+  const today = todayET();
+  const [b365, own] = await Promise.all([
+    sb("player_prop_lines", { select: "id,game_id,game_date,player_id,stat,line,over_odds,under_odds,fetched_at", provider: "eq.bet365 (OP)", game_date: `gte.${today}` }).catch(() => []),
+    sb("site_lines", { select: "id,game_id,game_date,player_id,stat,book,line,over_dec,under_dec,url,fetched_at", game_date: `gte.${today}` }).catch(() => [])]);
+  const dec = (o) => { const v = Number(o); return !o || !isFinite(v) || Math.abs(v) < 100 ? null : 1 + (v > 0 ? v / 100 : 100 / -v); };
+  const rows = [...b365.map((r) => ({ ...r, book: "bet365", over: dec(r.over_odds), under: dec(r.under_odds) })), ...own.map((r) => ({ ...r, over: r.over_dec, under: r.under_dec }))];
+  const by = {}, books = {};
+  for (const r of rows) {
+    (by[[r.player_id, r.stat, r.game_date].join("|")] ||= []).push({ book: r.book, line: r.line, over: r.over, under: r.under, at: r.fetched_at, url: r.url });
+    (books[r.game_id] ||= new Set()).add(r.book);
+  }
+  const game = Object.fromEntries(rows.map((r) => [`${r.player_id}|${r.game_date}`, r.game_id]));
+  return { at: (player, stat, date, gameId) => { const g = gameId || game[`${player}|${date}`];
+    return g ? { quotes: by[[player, stat, date].join("|")] || [], games: [...(books[g] || [])], tip: tipOfGame(g) } : null; } };
+}
+
 /* 🎯 #/bets (bets.js): the brain's bets, the bets on teams, and the open bets of the rule-based strategies and CourtIQ */
 async function betsPage() {
   const [gs, t, p] = await Promise.all([games(), teams(), players()]);   // first: they fill the tip-off index
@@ -466,6 +484,8 @@ async function betsPage() {
     sb("parlay_bets", { select: "*", order: "game_date.desc" }).catch(() => null),
     sb("learn_reports", { select: "day,kind,payload", kind: "eq.night_review", order: "day.desc" }).catch(() => []), talks()]);
   await loadPlay().catch(() => {});
+  const sites = await siteLines();
+  for (const b of bets) if (!b.result && b.game_date >= todayET()) b.sites = sites.at(b.player_id, b.stat, b.game_date, b.game_id);
   await betInfo(bets.filter((b) => !b.result && b.game_date >= todayET()));
   const team = [...spreads, ...totals].filter((b) => b.result !== "void").map((b) => ({ ...b, et_date: etDate(b.game_date) }));
   const named = (b) => ({ ...b, name: p[b.player_id]?.full_name || b.player_name, team: b.ciq ? b.team : t[b.team_id || p[b.player_id]?.team_id]?.abbreviation || "" });
@@ -519,6 +539,7 @@ async function apiWatch(q) {
     sb("notify_marks", { select: "alert_id", active: "eq.true", order: "alert_id.asc" }, { all: false }).catch(() => []),
     sb("tg_messages", { select: "id,alert_id,game_id,kind,body,status,created_at", created_at: `gte.${daysAgo(3)}`, order: "id.asc" }).catch(() => []),
   ]);
+  const sites = archived ? null : await siteLines(), siteOf = (player, x) => (sites && x?.next_game_date ? sites.at(player, x.stat, x.next_game_date) : null);
   const bell = new Set(marks.map((m) => m.alert_id)), msgs = (id) => tg.filter((m) => m.alert_id === id);
   const am = byId(alerts), byT = {}, anT = {};
   for (const o of obs) (byT[o.tracked_id] ||= []).push(o);
@@ -526,6 +547,7 @@ async function apiWatch(q) {
   const items = rows.map((r) => {
     const list = anT[r.id] || [];
     return { ...r, notify: bell.has(r.alert_id), tg: msgs(r.alert_id), alert: am[r.alert_id] || null, obs: byT[r.id] || [], ot,
+      sites: siteOf(r.player_id, { stat: r.stat, next_game_date: list.find((x) => x.status === "ok")?.next_game_date }),
       analysis: list.find((x) => x.status === "ok") || null, detect: list[0] || null,
       deepPending: reqs.some((q) => q.tracked_id === r.id) };
   }).sort((a, b) => (statRank(a.stat) - statRank(b.stat)) || b.created_at.localeCompare(a.created_at));
@@ -534,7 +556,7 @@ async function apiWatch(q) {
   const brain = { runs: brainRuns.length, last: brainRuns[0] || null, tokens_today: tok(todayRuns), tokens_30d: tok(brainRuns), usd_today: usd(todayRuns), usd_30d: usd(brainRuns),
     analysed_30d: brainRuns.reduce((s, r) => s + (+r.details?.analysed || 0), 0),
     record: brainRuns.find((r) => r.details?.record && r.details.record.won != null)?.details.record || null };
-  const proposals = props.map((x) => ({ ...x, notify: bell.has(x.alert_id), tg: msgs(x.alert_id), name: p[x.player_id]?.full_name || x.player_id, headshot: p[x.player_id]?.headshot_url }));
+  const proposals = props.map((x) => ({ ...x, sites: siteOf(x.player_id, x), notify: bell.has(x.alert_id), tg: msgs(x.alert_id), name: p[x.player_id]?.full_name || x.player_id, headshot: p[x.player_id]?.headshot_url }));
   return { archived, items, feed, players: p, brain, proposals };
 }
 
