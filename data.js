@@ -445,22 +445,31 @@ async function betInfo(bets) {
   }
 }
 
+/* 💬 the agents' questions of the last 3 days and what the talks were worth (agents/board.py); never stops a page */
+async function talks() {
+  const since = new Date(Date.now() - 3 * 864e5).toISOString();
+  const [questions, rep] = await Promise.all([sb("board_questions", { select: "id,game_id,game_date,kind,text,state,answer,talks", game_date: `gte.${since}`, order: "game_date.desc,id.desc" }).catch(() => []),
+    learnReport("talk")]);
+  return { questions, report: rep?.payload || null };
+}
+const learnReport = (kind) => sb("learn_reports", { select: "day,kind,payload", kind: `eq.${kind}`, order: "day.desc,kind.asc", limit: 1 }, { all: false }).then((r) => r[0] || null).catch(() => null);
+
 /* 🎯 #/bets (bets.js): the brain's bets, the bets on teams, and the open bets of the rule-based strategies and CourtIQ */
 async function betsPage() {
   const [gs, t, p] = await Promise.all([games(), teams(), players()]);   // first: they fill the tip-off index
-  const [bets, spreads, totals, auto, ciq, parlays, reviews] = await Promise.all([brainBetLog(),
+  const [bets, spreads, totals, auto, ciq, parlays, reviews, talk] = await Promise.all([brainBetLog(),
     sb("game_paper_bets", { select: "*", mode: "eq.live", order: "game_date.asc" }).catch(() => []),
     sb("game_total_bets", { select: "*", mode: "eq.live", order: "game_date.asc" }).catch(() => []),
     sb("paper_bets", { select: "id,strategy,game_id,game_date,player_id,player_name,team_id,stat,side,line,odds", mode: "eq.live", placed: "eq.true", result: "is.null",
-      strategy: "not.in.(control,brain,brain_lean,brain_early,brain_doubt,brain_t_analysis,brain_t_20min,brain_t_change)", order: "game_date.asc" }).catch(() => []),
+      strategy: "not.in.(control,brain,brain_lean,brain_early,brain_doubt,brain_t_analysis,brain_t_20min,brain_t_change,brain_talk)", order: "game_date.asc" }).catch(() => []),
     apiCourtiq().then((d) => d.picks.filter((r) => !r.result)).catch(() => []),
     sb("parlay_bets", { select: "*", order: "game_date.desc" }).catch(() => null),
-    sb("learn_reports", { select: "day,kind,payload", kind: "eq.night_review", order: "day.desc" }).catch(() => [])]);
+    sb("learn_reports", { select: "day,kind,payload", kind: "eq.night_review", order: "day.desc" }).catch(() => []), talks()]);
   await loadPlay().catch(() => {});
   await betInfo(bets.filter((b) => !b.result && b.game_date >= todayET()));
   const team = [...spreads, ...totals].filter((b) => b.result !== "void").map((b) => ({ ...b, et_date: etDate(b.game_date) }));
   const named = (b) => ({ ...b, name: p[b.player_id]?.full_name || b.player_name, team: b.ciq ? b.team : t[b.team_id || p[b.player_id]?.team_id]?.abbreviation || "" });
-  return { today: todayET(), bets, parlays, reviews: Object.fromEntries(reviews.map((r) => [r.day, r.payload?.sections || []])), team, teams: t, games: byId(gs), auto: [...auto, ...ciq.map((r) => ({ ...r, ciq: true, stat: CIQ_TO_STAT[r.stat] || r.stat }))].map(named) };
+  return { today: todayET(), bets, parlays, talk, reviews: Object.fromEntries(reviews.map((r) => [r.day, r.payload?.sections || []])), team, teams: t, games: byId(gs), auto: [...auto, ...ciq.map((r) => ({ ...r, ciq: true, stat: CIQ_TO_STAT[r.stat] || r.stat }))].map(named) };
 }
 /* the analysis behind one bet, made for that bet's game: { t } = a marked signal's card, { x } = a proposal's card, null = none */
 async function betCard(b) {
@@ -908,4 +917,4 @@ async function notifySet(alertId, active) {
   const a = getAuth();
   await rpc("dash_notify_set", { p_code: a.code, p_alert_id: alertId, p_active: active, p_by: a.name });
 }
-window.NBA = { playChance, betsPage, betCard, teamAbbr, crossViews, scores, teamBets, scoreLines, gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
+window.NBA = { learnReport, playChance, betsPage, betCard, teamAbbr, crossViews, scores, teamBets, scoreLines, gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };

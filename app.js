@@ -1482,6 +1482,7 @@ const STRAT = {
   brain_doubt: ["ტვინი: საეჭვო", "როცა ტვინის არგუმენტები ერთმანეთს აბალანსებს ან ეწინააღმდეგება, სატესტო ფსონი მაინც იდება, ოღონდ ცალკე ჯგუფში (25.12-დან). 26.12-დან მატჩამდე დაახლოებით 20 წუთით ადრე იდება, რომ ბოლო ამბები გაითვალისწინოს. ცალკე ითვლება, რომ ვნახოთ, საეჭვო გამოძახებები იგებს თუ არა."],
   brain_t_analysis: ["დროის ტესტი: ანალიზისას", "ტვინის ყოველი არჩევანი, დადებული ანალიზისთანავე და მერე აღარ იცვლება (26.12-დან). შედარებისთვის: როდის ჯობია დადება."],
   brain_t_20min: ["დროის ტესტი: 20 წუთით ადრე", "იგივე არჩევანი, დადებული მატჩამდე 20 წუთით ან ნაკლებით ადრე, იმ დროის გადაწყვეტილებით (26.12-დან)."],
+  brain_talk: ["ტვინი: საუბრის შემდეგ", "იგივე არჩევანი, ოღონდ მას შემდეგ, რაც აგენტებმა ერთმანეთს ჰკითხეს, რა არ ემთხვევა გუნდისა და მოთამაშის რიცხვებს. ცალკე სატესტო ფსონია, მთავარ ფსონს არ ცვლის და ჯამში არ ითვლება. აქ მხოლოდ ის არჩევანი ხვდება, რომელზეც კითხვა გაჩნდა"],
   brain_t_change: ["დროის ტესტი: ცვლილებისთანავე", "როცა ახალი ამბავი ტვინის არჩევანს ცვლის, ფსონი ცვლილებისთანავე იდება ახალ არჩევანზე (26.12-დან)."],
   brain_lean: ["ტვინი: საცდელი", "როცა ტვინი ამბობს „არ ღირს“, მაინც იდება ფსონი იმ მხარეს, საითაც მისი მოლოდინი ხაზს სცდება (17.12-დან). ცალკე ითვლება, რომ ვნახოთ, „არ ღირს“ მართლა არ ღირს თუ არა."],
   books_compare: ["ბუკმეკერების შედარება", "Pinnacle, Novig და ProphetX ერთად გვაჩვენებს, რა იქნებოდა სამართლიანი კოეფიციენტი. ფსონი იდება, როცა DraftKings, bet365 ან 1xBet იმავე ხაზზე ამაზე 5-12%-ით მეტს იხდის. დღეში ერთხელ, 02:30-ზე იდება (28.12-დან). მოთამაშის ფორმას და ტვინის აზრს არ ითვალისწინებს: ვამოწმებთ თვითონ იდეას."],
@@ -1508,7 +1509,7 @@ function stratStats(rows) {
 function plChart(by, names) {
   const days = [...new Set(Object.values(by).flat().filter((r) => r.placed && r.result && r.result !== "void").map((r) => r.game_date))].sort();
   if (days.length < 2) return "";
-  const colors = { reversion: "var(--accent)", momentum: "#f59e0b", value: "#8b5cf6", fibonacci: "#14b8a6", compensation: "#ef4444", compensation_inj: "#22c55e", brain: "#ec4899", brain_early: "#0ea5e9", brain_lean: "#f472b6", brain_doubt: "#a855f7", brain_t_analysis: "#64748b", brain_t_20min: "#0d9488", brain_t_change: "#d97706", books_compare: "#2563eb", control: "var(--muted)" };
+  const colors = { reversion: "var(--accent)", momentum: "#f59e0b", value: "#8b5cf6", fibonacci: "#14b8a6", compensation: "#ef4444", compensation_inj: "#22c55e", brain: "#ec4899", brain_early: "#0ea5e9", brain_talk: "#84cc16", brain_lean: "#f472b6", brain_doubt: "#a855f7", brain_t_analysis: "#64748b", brain_t_20min: "#0d9488", brain_t_change: "#d97706", books_compare: "#2563eb", control: "var(--muted)" };
   const series = names.map((k) => { let c = 0; return [k, days.map((d) => (c += (by[k] || []).filter((r) => r.placed && r.game_date === d).reduce((a, r) => a + Number(r.profit || 0), 0)))]; });
   const all = series.flatMap(([, v]) => v).concat([0]), lo = Math.min(...all), hi = Math.max(...all), W = 640, H = 180, P = 28;
   const x = (i) => P + (i * (W - 2 * P)) / (days.length - 1), y = (v) => H - P - ((v - lo) / (hi - lo || 1)) * (H - 2 * P);
@@ -1602,12 +1603,14 @@ async function systemView() {
         <tbody>${d.runs.map((r) => `<tr><td class="muted">${r.id}</td><td>${esc(AGENT_KA[r.agent] || r.agent)}</td><td>${pill(r.status, RUN[r.status] || "mute")}${r.status === "failed" && d.runs.some((x) => x.agent === r.agent && x.id > r.id && x.status === "ok") ? " " + pill("✓ გამოსწორდა", "good") : ""}</td><td>${fmtDate(r.started_at)}</td><td class="num">${dur(r)}</td><td class="num">${r.rows_written ?? ""}</td><td class="muted">${esc(r.message || "")}</td></tr>`).join("")}</tbody></table></div></div>
       <div class="grid" style="align-content:start">
         <div class="card"><h2>მონაცემთა პრობლემები</h2>${d.issues.length ? `<table><tbody>${d.issues.map((i) => `<tr><td>${pill(i.resolved ? "გადაწყდა" : "ღია", i.resolved ? "good" : "bad")}</td><td>${esc(i.check_name)}</td><td class="muted">${esc(i.message)}</td></tr>`).join("")}</tbody></table>` : `<div class="empty">✓ პრობლემა არ არის</div>`}</div>
+        <div class="card" id="linksmap"><h2>🔗 კავშირების რუკა</h2><p class="muted">იტვირთება…</p></div>
         <div class="card"><h2>პარამეტრები</h2>
           <p class="muted" style="margin:0 0 6px">სიგნალები: კლება &lt; ${d.config.signals.below_factor}× · მატება &gt; ${d.config.signals.above_factor}× · ბაზისი ≥ ${d.config.signals.min_baseline_games} თამაში · ≥ ${d.config.signals.min_avg_minutes} წუთი${(d.config.signals.windows || []).length ? " · ფანჯრები: ბოლო " + d.config.signals.windows.join("/") : ""}</p>
           <p class="muted" style="margin:0">Claude კვლევა: ${d.config.research.auto ? pill("ავტომატური", "good") : pill("ხელით (/research)", "mute")} · დღეში მაქს. ${d.config.research.max_alerts_per_run}</p></div>
         <div class="card"><h2>ანგარიშების არქივი</h2>${d.reports.map((r) => `<button class="btn ghost" style="display:block;width:100%" data-rep="${esc(r.report_date)}">📄 ${esc(r.report_date)} <span class="muted">${r.details?.source === "claude" ? "· Claude" : "· ავტომატური"}</span></button>`).join("")}</div>
       </div></div>`;
   view.querySelectorAll("[data-rep]").forEach((b) => (b.onclick = () => { const r = d.reports.find((x) => x.report_date === b.dataset.rep); modal(`<div class="report">${md(r.summary)}</div>`); }));
+  window.NBA.learnReport("links_map").then((r) => { const el = $("#linksmap"); if (el) el.innerHTML = linksMapHtml(r?.payload, r?.day); });
   window.NBA.claudeUsage().then((runs) => { const el = $("#usagebox"); if (el) el.innerHTML = usageMeter(runs); })
     .catch((e) => { const el = $("#usagebox"); if (el) el.querySelector("p").textContent = "ვერ ჩაიტვირთა: " + e.message; });
 }

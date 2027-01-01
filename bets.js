@@ -174,6 +174,7 @@ async function betsView() {
       <div class="card kpi"><div class="label">სულ მოგება–წაგება</div><div class="value">${T.won}–${T.lost}</div><div class="hint">${T.won + T.lost ? `${pct(T.won / (T.won + T.lost), 0)} მოგებული<br>✅ გადაწყვეტილი ${kindRec("sure")} · 🧪 სატესტო ${kindRec("test")}` : ""}</div></div>
       <div class="card kpi"><div class="label">თითოზე ${BET_GEL} ლარი რომ დაგვედო</div><div class="value">${gel(T.units)}</div><div class="hint">რეალური ფული არ იდება</div></div></div>
     ${openHtml}
+    ${talkHtml(d.talk)}
     ${parlayHtml(d)}
     ${bandCard(all.filter((r) => btSrc === "all" || r.b.source === btSrc))}
     ${past.length ? `<h2 class="wgh">წინა ღამეები ${whole ? `<small class="muted">იგივე ჯამი, რაც Telegram-ის დილის შეტყობინებაშია</small>` : ""}</h2>${shown.map((n, i) => { const rows = n.rows.filter(pass), s = betSum(rows), k = "bt" + n.date;

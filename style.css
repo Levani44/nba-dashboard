@@ -543,3 +543,6 @@ tr.grow.g0 td { color: var(--good); }
 .tb-ul { margin: 6px 0 0; padding-left: 18px; font-size: 13px; } .tb-ul li { margin: 5px 0; }
 .tb-w th { position: static; } .tb-w td { vertical-align: top; } .tb-w th, .tb-w td { padding: 6px 5px; } .tb-w table, .tb-res table { font-size: 13px; }
 .tb-res .sc-w, .tb-card .sc-w { max-height: none; } .tb-w td, .tb-w th, .tb-res .sc-w th, .tb-res .sc-w td { white-space: normal; } .tb-res .sc-w th, .tb-res .sc-w td { padding: 7px 5px; }
+
+/* 💬 questions of the agents (talk.js) */
+.tk-q { border-top: 1px solid var(--line); padding: 10px 0 4px; } .tk-q p { margin: 6px 0; font-size: 13.5px; overflow-wrap: anywhere; }
