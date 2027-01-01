@@ -28,7 +28,7 @@ function talkHtml(t) {
     return `<div class="tk-q"><div><b>${esc(TK_KIND[q.kind] || q.kind)}</b> ${pill(s[0], s[1])} <small class="muted">${esc(gameWhen(q.game_date, { game: q.game_id }))}</small></div><p>❓ ${esc(q.text)}</p>
       ${q.answer?.text ? `<p>💬 ${esc(q.answer.text)}</p>` : ""}${(q.talks || []).map((x) => `<p>🧠 <b>${esc(tkChange(x))}</b> ${esc(x.why || "")}</p>`).join("")}</div>`; };
   const open = t.questions.filter((q) => ["open", "answered"].includes(q.state)).length;
-  return `<details class="fold card" data-k="bt-talk" ${wOpen.has("bt-talk") ? "open" : ""}><summary><b>💬 რას ეკითხებიან აგენტები ერთმანეთს</b> <small class="muted">ბოლო 3 დღეში ${t.questions.length} კითხვა${open ? `, ${open} პასუხს ელოდება` : ""}</small></summary><div class="fbody">
+  return `<details class="fold card mt" data-k="bt-talk" ${wOpen.has("bt-talk") ? "open" : ""}><summary><b>💬 რას ეკითხებიან აგენტები ერთმანეთს</b> <small class="muted">ბოლო 3 დღეში ${t.questions.length} კითხვა${open ? `, ${open} პასუხს ელოდება` : ""}</small></summary><div class="fbody">
     <p class="muted">კოდი ადარებს, რას ველით გუნდისგან და რას მისი მოთამაშეებისგან. თუ რამე ერთმანეთს არ ემთხვევა, კითხვას სვამს. მთავარი ფსონი საუბრის გამო არ იცვლება: შეცვლილი აზრი ცალკე სატესტო ფსონია („ტვინი: საუბრის შემდეგ“) და ჯამში არ ითვლება.</p>
     <p>${esc(tkRecord(t.report))}</p>${t.questions.map(row).join("") || `<p class="muted">ბოლო დღეებში წინააღმდეგობა არ აღმოჩნდა.</p>`}</div></details>`;
 }
