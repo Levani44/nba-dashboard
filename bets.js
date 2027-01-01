@@ -177,17 +177,24 @@ async function betsView() {
     ${parlayHtml(d)}
     ${bandCard(all.filter((r) => btSrc === "all" || r.b.source === btSrc))}
     ${past.length ? `<h2 class="wgh">წინა ღამეები ${whole ? `<small class="muted">იგივე ჯამი, რაც Telegram-ის დილის შეტყობინებაშია</small>` : ""}</h2>${shown.map((n, i) => { const rows = n.rows.filter(pass), s = betSum(rows), k = "bt" + n.date;
-      return `<details class="fold card bt-night" data-k="${k}" ${wOpen.has(k) || (!i && !wOpen.has("bt-shut")) ? "open" : ""}><summary><b>${esc(fmtDay(n.date))}</b> ${nightHead(s)}</summary><div class="fbody">${group(rows)}${teamBetsHtml(d, dayTeam(n.date))}</div></details>`; }).join("")}
+      return `<details class="fold card bt-night" data-k="${k}" ${wOpen.has(k) || (!i && !wOpen.has("bt-shut")) ? "open" : ""}><summary><b>${esc(fmtDay(n.date))}</b> ${nightHead(s)}</summary><div class="fbody">${group(rows)}${whole ? reviewHtml(d.reviews?.[n.date], n.date) : ""}${teamBetsHtml(d, dayTeam(n.date))}</div></details>`; }).join("")}
       ${past.length > shown.length ? `<button class="linkbtn more-btn" id="bt-more">ყველა ღამის ჩვენება (${past.length})</button>` : ""}` : ""}
     ${autoBetsHtml(d)}`;
   view.querySelectorAll("[data-src]").forEach((b) => (b.onclick = () => { btSrc = b.dataset.src; betsView(); }));
   view.querySelectorAll("[data-band]").forEach((b) => (b.onclick = () => { btBand = b.dataset.band; betsView(); }));
-  view.querySelectorAll("details[data-k]").forEach((el) => el.addEventListener("toggle", () => { el.open ? wOpen.add(el.dataset.k) : (wOpen.delete(el.dataset.k), el.dataset.k !== "bt-band" && wOpen.add("bt-shut")); }));
+  view.querySelectorAll("details[data-k]").forEach((el) => el.addEventListener("toggle", () => { el.open ? wOpen.add(el.dataset.k) : (wOpen.delete(el.dataset.k), el.dataset.k !== "bt-band" && !el.dataset.k.startsWith("btrev") && wOpen.add("bt-shut")); }));
   const act = (el, fn) => { el.onclick = fn; el.onkeydown = (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); fn(); } }; };
   view.querySelectorAll("[data-bet]").forEach((el) => act(el, () => openBet(d, all.find((r) => r.key === el.dataset.bet))));
   view.querySelectorAll("[data-game-bet]").forEach((el) => act(el, () => openScore(el.dataset.gameBet)));
   view.querySelectorAll("tr[data-player]").forEach((el) => (el.onclick = () => openPlayer(el.dataset.player)));
   const more = $("#bt-more"); if (more) more.onclick = () => { btMore = true; betsView(); };
+}
+/* what the night taught: mistakes, luck, why cancelled, changed sides (agents/night_review.py, free, every morning) */
+function reviewHtml(sections, date) {
+  if (!sections?.length) return "";
+  const k = "btrev" + date;
+  return `<details class="fold bt-review" data-k="${k}" ${wOpen.has(k) ? "open" : ""}><summary><b>🔍 ღამის გარჩევა</b> <small class="muted">სად შევცდით, სად გაგვიმართლა, რატომ გაუქმდა</small></summary><div class="fbody">${
+    sections.map(([t, l]) => `<h4>${esc(t)}</h4><ul>${l.map((x) => `<li>${esc(x)}</li>`).join("")}</ul>`).join("")}</div></details>`;
 }
 /* the bet itself on top, under it the same full card as on the watch page, with the analysis made for THIS game */
 async function openBet(d, r) {

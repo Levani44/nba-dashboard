@@ -482,6 +482,7 @@ tr.grow.g0 td { color: var(--good); }
 .bt-h.bt-k-test { background: var(--warn-soft); }
 @media (max-width: 1000px) { .bt-rs { padding-left: 0; } }
 .bt-note { margin: 10px 0 0; }
+.bt-review { margin-top: 12px; } .bt-review h4 { margin: 12px 0 4px; } .bt-review ul { margin: 0; padding-left: 20px; } .bt-review li { margin: 5px 0; line-height: 1.45; }
 .bt-why { grid-column: 1 / -1; background: var(--panel-2); border-radius: 8px; padding: 10px 12px; font-size: 13.5px; line-height: 1.5; cursor: auto; }
 .bt-row.bt-t { grid-template-columns: minmax(150px, .8fr) minmax(220px, 2fr) auto 14px; padding: 8px; }
 .bt-row.bt-t small { display: inline; }
