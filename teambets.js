@@ -77,7 +77,7 @@ function tbReview(d, g) {
 }
 function tbTree(d, g) {
   const t = g.tree; if (!t?.home?.players?.length && !t?.away?.players?.length) return "";
-  const side = (s) => { const x = t[s]; if (!x?.players?.length) return ""; return `<div><h4 class="tb-h">${tbAb(d, g, s)}: გუნდზე ვწერთ ${num(x.pts)} ქულას, მოთამაშეების ჯამი ${num(x.players_pts)}</h4><p class="sc-p">${x.players.slice(0, 9).map((p) => `${esc(p.name)} <b>${num(p.points)}</b>`).join(", ")}${x.out?.length ? `. არ ველოდებით: ${x.out.map(esc).join(", ")}` : ""}</p></div>`; };
+  const side = (s) => { const x = t[s]; if (!x?.players?.length) return ""; const left = Math.round(240 - x.players.reduce((n, p) => n + (p.min || 0) * (p.chance ?? 1), 0)); return `<div><h4 class="tb-h">${tbAb(d, g, s)}: გუნდზე ვწერთ ${num(x.pts)} ქულას, ამ ${x.players.length} მოთამაშის ჯამი ${num(x.players_pts)}${left >= 15 ? `, კიდევ ${left} წუთი კი სხვა მოთამაშეებს რჩებათ` : ""}</h4><p class="sc-p">${x.players.slice(0, 9).map((p) => `${esc(p.name)} <b>${num(p.points)}</b>`).join(", ")}${x.out?.length ? `. არ ველოდებით: ${x.out.map(esc).join(", ")}` : ""}</p></div>`; };
   return `<div class="grid sc-two">${side("away")}${side("home")}</div>`;
 }
 function tbCard(d, g) {
