@@ -1733,7 +1733,7 @@ async function courtiqView() {
   view.querySelectorAll("tr[data-player]").forEach((tr) => (tr.onclick = () => openPlayer(tr.dataset.player)));
 }
 
-const ROUTES = { "": overview, games: gamesView, players: playersView, predictions: predictionsView, lines: linesView, alerts: alertsView, watch: watchView, strategies: strategiesView, courtiq: courtiqView, scores: scoresView, teambets: teamBetsView, bets: betsView, system: systemView };
+const ROUTES = { "": overview, games: gamesView, players: playersView, predictions: predictionsView, lines: linesView, alerts: alertsView, watch: watchView, strategies: strategiesView, courtiq: courtiqView, scores: scoresView, teambets: teamBetsView, bets: betsView, patterns: patternsView, system: systemView };
 async function route() {
   const [path, qs] = location.hash.replace(/^#\/?/, "").split("?");
   const params = Object.fromEntries(new URLSearchParams(qs || ""));

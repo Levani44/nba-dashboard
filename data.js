@@ -893,6 +893,16 @@ async function teamBets() {
   const byGame = {}; for (const b of bets) (byGame[b.game_id] ||= []).push(b);
   return { byGame, games, report: reports[0]?.payload || null, teams: t };
 }
+/* 🔁 #/patterns (patterns.js): repeating patterns that come back tonight, written by agents/patterns.py */
+async function patterns() {
+  const from = new Date(Date.now() - 36e5 * 24).toISOString().slice(0, 10);
+  const [rows, rep, g, p, t] = await Promise.all([
+    cached("pt_rows", () => sb("pattern_signals", { select: "*", game_date: `gte.${from}`, state: "in.(active,if)" }), 60000),
+    cached("pt_rep", () => sb("learn_reports", { select: "day,kind,payload", kind: "eq.patterns", order: "day.desc", limit: 1 }, { all: false }), 60000),
+    games(), players(), teams()]);
+  const map = (x) => (Array.isArray(x) ? Object.fromEntries(x.map((v) => [v.id, v])) : x);
+  return { rows, report: rep[0]?.payload || null, games: map(g), players: map(p), teams: map(t) };
+}
 const scoreLines = (gid) => sb("game_period_lines", { select: "*", game_id: `eq.${gid}` });
 
 /* router compatible with the old /api paths */
@@ -939,4 +949,4 @@ async function notifySet(alertId, active) {
   const a = getAuth();
   await rpc("dash_notify_set", { p_code: a.code, p_alert_id: alertId, p_active: active, p_by: a.name });
 }
-window.NBA = { learnReport, playChance, betsPage, betCard, teamAbbr, crossViews, scores, teamBets, scoreLines, gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
+window.NBA = { learnReport, playChance, betsPage, betCard, teamAbbr, crossViews, scores, teamBets, patterns, scoreLines, gameSummary, notifySet, chatLoad, chatSend, claudeUsage, brainBetLog, tipOf, tipOfPlayer, tipOfGame, api: nbaApi, getAuth, login, logout, setAlertStatus, addComment, setWatch, trackSignal, brainRequest, clearCache };
